@@ -7275,7 +7275,7 @@ Dos notas de continuación del usuario. Detalle en `scripts/divergence_engine/RE
   |---|---|
   | Motor | 17 |
   | Journal | 35 |
-  | Integración | 22 |
+  | Integración | 21 |
   | Aislamiento de etiquetas | 22 |
 
 ---

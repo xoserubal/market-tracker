@@ -22,7 +22,7 @@ de GitHub (ver «Dónde viven los datos»).
 Uso: `analyze(daily_df, "NVDA", timeframes=("D","3D","W"), indicators=("macd_line","rsi","obv"))` devuelve las
 transiciones; `registry.sync(path, transiciones, ámbito, data_as_of)` las registra.
 Pruebas: `py -3 scripts/test_divergence_engine.py` (17; unos 45 s, con la regresión contra Trullás),
-`py -3 scripts/test_divergence_integration.py --http` (22: generador → índice/detalle → filtros JS → rutas HTTP,
+`py -3 scripts/test_divergence_integration.py --http` (21: generador → índice/detalle → filtros JS → rutas HTTP,
 Journal y acceso solo local) y `node scripts/test_journal.js` (35).
 Generador: `py -3 scripts/divergence_scan.py` (todo el universo) o `--tickers NVDA,JD`; `--no-fetch` reutiliza la
 caché de precios.
