@@ -18,6 +18,7 @@
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
   <script src="https://unpkg.com/@babel/standalone@7.26.9/babel.min.js"></script>
   <script src="/shared/flow-score.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: Arial, sans-serif; background: #f0f2f5; color: #1f2933; }
@@ -65,6 +66,7 @@
 </head>
 <body>
 <div id="root"></div>
+<script type="text/babel" src="/shared/technical-explorer.jsx"></script>
 <script type="text/babel">
 
 const C = {
@@ -284,7 +286,7 @@ function SumCard({ label, tip, children }) {
   );
 }
 
-function TickerSummaryModal({ ticker, q, item, section, prevRow, onClose }) {
+function TickerSummaryModal({ ticker, q, item, section, prevRow, onClose, onOpenChart }) {
   React.useEffect(() => {
     const h = e => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
@@ -330,6 +332,7 @@ function TickerSummaryModal({ ticker, q, item, section, prevRow, onClose }) {
             </div>
           </div>
           <div style={{display:'flex',gap:8,alignItems:'center'}}>
+            {onOpenChart && <button onClick={onOpenChart} style={{fontSize:10,background:'#1a6baa'}}>📈 Gráfico técnico</button>}
             <a href="/portfolio.html" target="_blank" style={{fontSize:10,color:'#1a6baa'}}>Abrir Portfolio ↗</a>
             <button onClick={onClose} style={{background:'#98a2b3'}}>✕</button>
           </div>
@@ -450,6 +453,14 @@ function TrullasPage() {
   const [portInfo, setPortInfo] = React.useState(null);   // { sec: {ticker: sección}, items: {ticker: item} }
   const [flowHistory, setFlowHistory] = React.useState(null);
   const closeSummary = React.useCallback(() => setSummaryTicker(null), []);
+  // Gráfico técnico (shared/technical-explorer.jsx, el mismo del Screener). Solo en local: si el servidor no sirve
+  // /api/divergence (nube, o sin escaneo), no se ofrece el botón.
+  const [chart, setChart] = React.useState(null);           // { ticker, list: 'sig'|'pos' }
+  const [divOk, setDivOk] = React.useState(false);
+  React.useEffect(() => {
+    fetch('/api/divergence/index?t=' + Date.now(), { method: 'HEAD' }).then(r => setDivOk(r.ok)).catch(() => setDivOk(false));
+  }, []);
+  const openChart = (ticker, list) => setChart({ ticker, list });
   React.useEffect(() => {
     if (!summaryTicker) return;
     let alive = true;
@@ -645,7 +656,7 @@ function TrullasPage() {
             <tbody>
               {shadowPositions.map(p => (
                 <tr key={p.ticker}>
-                  <td><button className="tk-link" title="Abrir resumen del ticker" onClick={() => setSummaryTicker(p.ticker)}>{p.ticker}</button></td>
+                  <td><button className="tk-link" title="Abrir resumen del ticker" onClick={() => setSummaryTicker(p.ticker)}>{p.ticker}</button>{divOk && <button title="Gráfico técnico (divergencias del motor, MACD diario)" onClick={() => openChart(p.ticker, 'pos')} style={{marginLeft:4,border:"none",background:"none",cursor:"pointer",fontSize:11,padding:0}}>📈</button>}</td>
                   <td>{p.entry_date}</td>
                   <td className="num">{fmtPrice(p.entry_price)}</td>
                   <td className="num">{fmtPrice(p.tp_at_entry)}</td>
@@ -704,7 +715,7 @@ function TrullasPage() {
                 : '—';
               return (
                 <tr key={r.ticker}>
-                  <td><button className="tk-link" title="Abrir resumen del ticker" onClick={() => setSummaryTicker(r.ticker)}>{r.ticker}</button></td>
+                  <td><button className="tk-link" title="Abrir resumen del ticker" onClick={() => setSummaryTicker(r.ticker)}>{r.ticker}</button>{divOk && <button title="Gráfico técnico (divergencias del motor, MACD diario)" onClick={() => openChart(r.ticker, 'sig')} style={{marginLeft:4,border:"none",background:"none",cursor:"pointer",fontSize:11,padding:0}}>📈</button>}</td>
                   <td style={{ color: '#98a2b3', fontSize: 10 }}>{r.section || '—'}</td>
                   <td><span className="badge" style={{ background: m.bg, color: m.fg }}>{m.label}</span></td>
                   <td>{r.flex_signal_state ? (() => { const fm = stateMeta(r.flex_signal_state); return <span className="badge" style={{ background: fm.bg, color: fm.fg }}>{fm.label}</span>; })() : '—'}</td>
@@ -741,7 +752,16 @@ function TrullasPage() {
         let prevRow = null;
         for (let i = rows.length - 1; i >= 0; i--) { if (rows[i].date < today) { prevRow = rows[i]; break; } }
         return <TickerSummaryModal ticker={summaryTicker} q={summaryQuote} item={portInfo?.items?.[summaryTicker]}
-                 section={portInfo?.sec?.[summaryTicker]} prevRow={prevRow} onClose={closeSummary} />;
+                 section={portInfo?.sec?.[summaryTicker]} prevRow={prevRow} onClose={closeSummary}
+                 onOpenChart={divOk ? () => { const t = summaryTicker; setSummaryTicker(null); openChart(t, 'sig'); } : null} />;
+      })()}
+      {chart && window.TechnicalExplorer && (() => {
+        const list = (chart.list === 'pos' ? shadowPositions : visibleRows).map(r => r.ticker);
+        const i = list.indexOf(chart.ticker);
+        const go = d => { const t = list[i + d]; if (t) setChart({ ticker: t, list: chart.list }); };
+        const nav = i >= 0 ? { pos: i + 1, total: list.length, prev: i > 0, next: i < list.length - 1, go } : null;
+        return React.createElement(window.TechnicalExplorer, { key: chart.ticker,
+          ticker: chart.ticker, initial: { tf: 'D', ind: 'macd_line' }, onClose: () => setChart(null), nav });
       })()}
 
       <div className="footer-note">
