@@ -528,14 +528,17 @@ const SCREENERS = [
           'El 3D es de bloques fijos de 3 días hábiles (no es el 3D de Koncorde).',
         ],
         statuses: {
-          candidate: { label: 'Con divergencia',      badge: 'green'   },
-          none:      { label: 'Sin divergencia',      badge: 'neutral' },
-          no_data:   { label: 'Sin datos del motor',  badge: 'neutral' },
+          bull:       { label: 'Divergencia alcista',         badge: 'green'   },
+          bear:       { label: 'Divergencia bajista',         badge: 'red'     },
+          mixed:      { label: 'Alcistas y bajistas',         badge: 'orange'  },
+          none:       { label: 'Sin divergencia',             badge: 'neutral' },
+          quarantine: { label: 'En cuarentena (datos)',       badge: 'neutral' },
+          no_data:    { label: 'Sin datos del motor',         badge: 'neutral' },
         },
         columns: [
           { header: 'Div.',   get: (q, r) => r.detail.n, format: v => v == null ? '—' : String(v),
             tooltip: 'Número de divergencias del ticker que cumplen los criterios.' },
-          { header: 'Más reciente', get: (q, r) => r.detail.best, format: v => v ? divLabel(v) : '—',
+          { header: 'Más reciente', get: (q, r) => r.detail.best, format: v => v ? divLabel(v) + (v.dq ? ' ⚠' : '') + (v.src === 'manual' ? ' ✎' : '') : '—',
             tooltip: 'Divergencia que cumple los criterios con el pivote más reciente (pulsa el ticker para ver el gráfico).' },
           { header: 'Antig.', get: (q, r) => r.detail.best && r.detail.best.age_bars, format: v => v == null ? '—' : v + ' v',
             tooltip: 'Velas de su temporalidad desde la confirmación (o desde el pivote, si es provisional).' },
@@ -569,7 +572,18 @@ const DIV_STATES = {
 const DIV_DEFAULT_PARAMS = {
   families: [], indicators: [], timeframes: [], state: 'vigentes',
   barsMin: null, barsMax: null, ageMaxBars: null, zMin: null, cnMin: 1, cgMin: 1,
+  sources: ['auto'],            // procedencia: 'auto' (motor) y/o 'manual' (divergencias del usuario)
+  includeDq: true,              // eventos con aviso de calidad de datos (salto de escala en el tramo)
 };
+
+// Perfiles rápidos de exploración. PROVISIONALES: propuestos el 2026-11-29 a partir de los recuentos reales
+// (ver scripts/divergence_engine/README.md); pendientes de sustituir por los perfiles aprobados por el usuario.
+const DIV_PROFILES = [
+  { id: 'rev_alcista', label: 'Giro alcista confirmado (D)', params: { families: ['regular_bullish'], timeframes: ['D'], cgMin: 2 } },
+  { id: 'rev_bajista', label: 'Agotamiento bajista (D/W)', params: { families: ['regular_bearish'], timeframes: ['D', 'W'], cgMin: 2 } },
+  { id: 'continuacion', label: 'Continuación alcista (W)', params: { families: ['hidden_bullish'], timeframes: ['W'], cgMin: 2 } },
+  { id: 'temprano', label: 'Provisionales con confluencia (D/3D)', params: { state: 'provisionales', timeframes: ['D', '3D'], cnMin: 3, cgMin: 2 } },
+];
 
 function divLabel(e) {
   const st = e.st === 'confirmed' ? 'conf.' : e.st === 'provisional' ? 'prov.' : 'inval.';
@@ -588,10 +602,11 @@ function divStateOk(e, state) {
 function divMatch(events, p) {
   p = Object.assign({}, DIV_DEFAULT_PARAMS, p || {});
   return (events || []).filter(e =>
+    p.sources.includes(e.src || 'auto') && (p.includeDq || !e.dq) &&
     (!p.families.length || p.families.includes(e.fam)) &&
     (!p.indicators.length || p.indicators.includes(e.ind)) &&
     (!p.timeframes.length || p.timeframes.includes(e.tf)) &&
-    divStateOk(e, p.state) &&
+    (e.src === 'manual' || divStateOk(e, p.state)) &&
     (p.barsMin == null || e.bars >= p.barsMin) &&
     (p.barsMax == null || e.bars <= p.barsMax) &&
     (p.ageMaxBars == null || e.age_bars <= p.ageMaxBars) &&
@@ -599,13 +614,23 @@ function divMatch(events, p) {
     (e.cn || 1) >= (p.cnMin || 1) && (e.cg || 1) >= (p.cgMin || 1));
 }
 
+function divDirection(m) {
+  const bull = m.some(e => e.fam.endsWith('bullish')), bear = m.some(e => e.fam.endsWith('bearish'));
+  return bull && bear ? 'mixed' : bull ? 'bull' : 'bear';
+}
+
+function divBest(m) {
+  return m.slice().sort((a, b) => (a.b < b.b ? 1 : a.b > b.b ? -1 : a.age_bars - b.age_bars))[0];
+}
+
 function evalDivergenceMatch(q) {
   const d = q && q._div;
   if (!d) return { status: 'no_data', pass: false, sortValue: null, detail: {} };
+  if (d.quarantine) return { status: 'quarantine', pass: false, sortValue: null, detail: { n: 0, why: d.quarantine } };
   const m = d.matched || [];
   if (!m.length) return { status: 'none', pass: false, sortValue: null, detail: { n: 0 } };
-  const best = m.slice().sort((a, b) => (a.b < b.b ? 1 : a.b > b.b ? -1 : a.age_bars - b.age_bars))[0];
-  return { status: 'candidate', pass: true, sortValue: best.age_bars, detail: { n: m.length, best } };
+  const best = divBest(m);
+  return { status: divDirection(m), pass: true, sortValue: best.age_bars, detail: { n: m.length, best } };
 }
 
 function getScreener(id) {
@@ -653,7 +678,8 @@ if (typeof module !== 'undefined' && module.exports) {
     SCREENERS, getScreener, getFilter, defaultActiveFilterIds, runScreenerFilters,
     evalMacdHistCrossUp, evalMacdZeroCrossUp, evalMonthlyRsiAth, smaTrendUp,
     evalFlowInflexion, evalFlowContinuacion, evalFlowReversion,
-    DIV_FAMILIES, DIV_INDICATORS, DIV_TIMEFRAMES, DIV_STATES, DIV_DEFAULT_PARAMS, divMatch, divLabel,
+    DIV_FAMILIES, DIV_INDICATORS, DIV_TIMEFRAMES, DIV_STATES, DIV_DEFAULT_PARAMS, DIV_PROFILES, divMatch, divLabel,
+    divBest, divDirection,
     evalDivergenceMatch,
   };
 }

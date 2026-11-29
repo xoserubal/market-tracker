@@ -456,6 +456,15 @@ function DivergencePanel({ divIndex, params, setParams, requireDiv, setRequireDi
       </div>
       {(requireDiv || isDivScreener) && (<>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+          <span style={lbl} title="Perfiles provisionales: pendientes de sustituir por los perfiles aprobados">Perfiles rápidos*</span>
+          {DIV_PROFILES.map(pr => <button key={pr.id} onClick={() => setParams({ ...DIV_DEFAULT_PARAMS, ...pr.params })}
+            style={{ fontSize: 10, padding: '2px 8px', borderRadius: 12, cursor: 'pointer', border: '1px solid #7c3aed', background: '#faf5ff', color: '#5b21b6' }}>{pr.label}</button>)}
+          <span style={{ ...lbl, marginLeft: 8 }}>Procedencia</span>
+          {chip('sources', 'auto', 'Automáticas')}{chip('sources', 'manual', 'Manuales')}
+          <label style={{ marginLeft: 8 }} title="Divergencias cuyo tramo contiene un salto de escala de x2,5 o más (posible error de datos)">
+            <input type="checkbox" checked={params.includeDq} onChange={e => set('includeDq', e.target.checked)} /> incluir con aviso ⚠</label>
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
           <span style={lbl}>Tipo</span>{Object.entries(DIV_FAMILIES).map(([k, v]) => chip('families', k, v))}
           <span style={{ ...lbl, marginLeft: 8 }}>Indicador</span>{Object.entries(DIV_INDICATORS).map(([k, v]) => chip('indicators', k, v))}
         </div>
@@ -474,7 +483,7 @@ function DivergencePanel({ divIndex, params, setParams, requireDiv, setRequireDi
           <button onClick={() => setParams(DIV_DEFAULT_PARAMS)} style={{ fontSize: 10, background: '#98a2b3' }}>Restablecer</button>
         </div>
         <div style={{ marginTop: 6, color: '#98a2b3' }}>
-          Sin selección en un grupo = todos. Vigente = confirmada hace ≤{divIndex.active_bars} velas y sin invalidar. |z| y confluencia son descriptivas, no probabilidades.
+          *Perfiles propuestos, no aprobados todavía. Las manuales no tienen estado del motor y no filtran por él. Activos en cuarentena (datos no fiables) no cuentan. Sin selección en un grupo = todos. Vigente = confirmada hace ≤{divIndex.active_bars} velas y sin invalidar. |z| y confluencia son descriptivas, no probabilidades.
           Confluencia: indicadores con la misma divergencia en el mismo pivote, y de cuántas familias informativas (momentum: MACD, RSI · volumen: OBV, MFI, Koncorde · relativa: RS).
         </div>
       </>)}
@@ -527,6 +536,8 @@ function ScreenerPage() {
   const [divParams, setDivParams] = React.useState(DIV_DEFAULT_PARAMS);
   const [requireDiv, setRequireDiv] = React.useState(false);  // exigir divergencia en cualquier screener
   const [chart, setChart] = React.useState(null);             // {ticker, initial}
+  const [manualDivs, setManualDivs] = React.useState([]);     // divergencias manuales del Journal (todas)
+  const [showHyps, setShowHyps] = React.useState(false);
   const closeChart = React.useCallback(() => setChart(null), []);
 
   const load = React.useCallback(async () => {
@@ -574,6 +585,7 @@ function ScreenerPage() {
     setFlowHistory(history);
     fetch('/docs/data/screener_signal_report.json?t=' + Date.now()).then(r => r.ok ? r.json() : null).then(setTrackRecord).catch(() => {});
     fetch('/api/divergence/index?t=' + Date.now()).then(r => r.ok ? r.json() : false).then(setDivIndex).catch(() => setDivIndex(false));
+    fetch('/api/journal/items?kind=manual_div').then(r => r.ok ? r.json() : { items: [] }).then(j => setManualDivs(j.items || [])).catch(() => {});
     setQuotes(map);
     setUpdated(new Date());
     setLoading(false);
@@ -585,12 +597,28 @@ function ScreenerPage() {
   const quotesD = React.useMemo(() => {
     if (!divIndex) return quotes;
     const out = {};
+    // Divergencias manuales del usuario, con la misma forma que los eventos del índice (procedencia «manual»).
+    const today = new Date();
+    const perTf = { D: 1.4, '3D': 4.2, W: 7, M: 30.4 };   // días naturales por vela: antigüedad aproximada
+    const manualByAsset = {};
+    manualDivs.forEach(m => {
+      const p = m.payload; if (!p.family) return;
+      (manualByAsset[m.asset] = manualByAsset[m.asset] || []).push({
+        id: m.id, src: 'manual', tf: p.tf, ind: p.indicator, fam: p.family, st: 'manual', a: p.price_a.t, b: p.price_b.t,
+        eff: m.updated_at.slice(0, 10), bars: p.metrics ? p.metrics.bars_between : null,
+        pchg: p.metrics ? p.metrics.price_change_pct : null, z: p.metrics ? p.metrics.osc_change_z : null,
+        age_bars: Math.round((today - new Date(p.price_b.t)) / 864e5 / (perTf[p.tf] || 1)), cn: 1, cg: 1, origin: p.origin,
+      });
+    });
     Object.entries(quotes).forEach(([t, q]) => {
       const s = divIndex.tickers && divIndex.tickers[t];
-      out[t] = s ? { ...q, _div: { events: s.ev, matched: divMatch(s.ev, divParams), summary: s } } : q;
+      if (!s) { out[t] = q; return; }
+      const events = [...s.ev, ...(manualByAsset[t] || [])];
+      out[t] = { ...q, _div: { events, quarantine: s.q || null, summary: s,
+                               matched: s.q ? [] : divMatch(events, divParams) } };
     });
     return out;
-  }, [quotes, divIndex, divParams]);
+  }, [quotes, divIndex, divParams, manualDivs]);
 
   const activeScreener = getScreener(activeId) || SCREENERS[0];
   const activeFilterDefs = (activeScreener.filters || []).filter(f => activeFilters.has(f.id));
@@ -632,7 +660,13 @@ function ScreenerPage() {
   }, [activeScreener, activeFilters, quotesD, tickerSection]);
 
   let visibleRows = showAll ? activeRows : activeRows.filter(r => r.pass);
+  const beforeDivCount = visibleRows.length;
+  const divActive = requireDiv && activeScreener.id !== 'divergence_screener';
   if (requireDiv) visibleRows = visibleRows.filter(r => r.q && r.q._div && r.q._div.matched.length > 0);
+  const rowBestDiv = r => r.q && r.q._div && r.q._div.matched.length
+    ? ((r.results.div_match && r.results.div_match.detail.best) || divBest(r.q._div.matched)) : null;
+  const openChartFor = (ticker, best) => setChart({ ticker, initial: best && best.src !== 'manual'
+    ? { tf: best.tf, ind: best.ind, eventId: best.id } : best ? { tf: best.tf, ind: best.ind } : {} });
   (activeScreener.extraFilters || []).forEach(f => {
     if (activeExtraFilters.has(f.id)) visibleRows = visibleRows.filter(r => f.predicate(r.q, r));
   });
@@ -792,6 +826,7 @@ function ScreenerPage() {
         <div className="actions">
           <button className="btn-toggle" onClick={() => setShowAll(s => !s)}>{showAll ? 'Solo candidatos' : `Ver todos (${activeRows.length})`}</button>
           <button className="btn-refresh" onClick={load} disabled={loading}>{loading ? 'Cargando…' : 'Refrescar'}</button>
+          <button className="btn-refresh" onClick={() => setShowHyps(true)} title="Hipótesis registradas en el cuaderno (solo en local)">📓 Hipótesis</button>
           <button className="btn-copy" onClick={copyMarkdown}>Copy for LLM</button>
           <button className="btn-export" onClick={copyAllForLLM}>🗂️ Exportar TODO a LLM</button>
         </div>
@@ -933,7 +968,9 @@ function ScreenerPage() {
         </React.Fragment>
       ))}
 
-      <div className="section-title">{showAll ? `Universo completo (${visibleRows.length})` : `Candidatos (${visibleRows.length})`}</div>
+      <div className="section-title">{showAll ? `Universo completo (${visibleRows.length})` : `Candidatos (${visibleRows.length})`}
+        {requireDiv && <span style={{ fontSize: 11, fontWeight: 400, color: '#667085', textTransform: 'none', marginLeft: 8 }}>
+          · {beforeDivCount} antes de exigir divergencia → {visibleRows.length} con alguna que cumple los criterios</span>}</div>
       <div className="section-sub">
         {activeFilterDefs.length === 0
           ? 'Ningún filtro activo — selecciona al menos uno arriba para ver candidatos.'
@@ -971,16 +1008,17 @@ function ScreenerPage() {
               <th title="Último cierre disponible (Yahoo Finance, vía /api/quote/:symbol).">Precio</th>
               <th title="Resultado de cada filtro activo — ver los desplegables de arriba para el detalle de cada estado.">Estado</th>
               {mergedColumns.map(c => <th key={c.header} title={c.tooltip}>{c.header}</th>)}
+              {divActive && <th title="La divergencia más reciente que cumple los criterios del panel (pulsa 📈 para verla en el gráfico).">Divergencia que cumple</th>}
             </tr>
           </thead>
           <tbody>
             {visibleRows.map(r => (
               <tr key={r.ticker}>
                 <td><button className="tk-link" title="Abrir resumen del ticker" onClick={() => setSummaryTicker(r.ticker)}>{r.ticker}</button>
-                  {r.q && r.q._div && r.q._div.matched.length > 0 && (() => {
-                    const best = (r.results.div_match && r.results.div_match.detail.best) || r.q._div.matched[0];
+                  {rowBestDiv(r) && (() => {
+                    const best = rowBestDiv(r);
                     return <button title={'Abrir el gráfico con esta divergencia: ' + divLabel(best)} className="chart-btn"
-                      onClick={() => setChart({ ticker: r.ticker, initial: { tf: best.tf, ind: best.ind, eventId: best.id } })}>📈</button>;
+                      onClick={() => openChartFor(r.ticker, best)}>📈</button>;
                   })()}</td>
                 <td style={{ color: '#98a2b3', fontSize: 10 }}>{r.section}</td>
                 <td className="num">{fmtPrice(r.q?.price)}</td>
@@ -1004,6 +1042,12 @@ function ScreenerPage() {
                       : c.format(c.get(r.q, r.results[c.filterId]))}
                   </td>
                 ))}
+                {divActive && (() => {
+                  const b = rowBestDiv(r);
+                  const fam = b ? (b.fam.endsWith('bullish') ? '#1b5e20' : '#b71c1c') : '#98a2b3';
+                  return <td className="num" style={{ color: fam }}>{b ? `${divLabel(b)}${b.dq ? ' ⚠' : ''} · ${b.age_bars} v · ${b.cn} ind/${b.cg} fam` : '—'}
+                    {b && r.q._div.matched.length > 1 ? <span style={{ color: '#98a2b3' }}> (+{r.q._div.matched.length - 1})</span> : ''}</td>;
+                })()}
               </tr>
             ))}
             {!visibleRows.length && (
@@ -1024,8 +1068,16 @@ function ScreenerPage() {
                  section={tickerSection[summaryTicker]} prevRow={prevRow} onClose={closeSummary}
                  onOpenChart={divIndex ? () => { setSummaryTicker(null); setChart({ ticker: summaryTicker, initial: {} }); } : null} />;
       })()}
-      {chart && window.TechnicalExplorer && React.createElement(window.TechnicalExplorer,
-        { ticker: chart.ticker, initial: chart.initial, onClose: closeChart })}
+      {chart && window.TechnicalExplorer && (() => {
+        const list = visibleRows.map(r => r.ticker);
+        const i = list.indexOf(chart.ticker);
+        const go = d => { const r = visibleRows[i + d]; if (r) openChartFor(r.ticker, rowBestDiv(r)); };
+        const nav = i >= 0 ? { pos: i + 1, total: list.length, prev: i > 0, next: i < list.length - 1, go } : null;
+        return React.createElement(window.TechnicalExplorer, { key: chart.ticker + '|' + (chart.initial.eventId || ''),
+          ticker: chart.ticker, initial: chart.initial, onClose: closeChart, nav });
+      })()}
+      {showHyps && window.HypothesesOverview && React.createElement(window.HypothesesOverview,
+        { onClose: () => setShowHyps(false), onOpen: t => { setShowHyps(false); setChart({ ticker: t, initial: {} }); } })}
 
       <div className="footer-note">
         Datos: /api/quote/:symbol (shared/quote-lib.js), en vivo, sobre el universo de Portfolio Tracker
