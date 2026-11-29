@@ -134,6 +134,11 @@ Autor por defecto: `JOURNAL_AUTHOR`, o «usuario». Un agente debería identific
   - hipótesis congeladas con evaluación automática básica;
   - vista agregada sencilla.
 - **Para después:**
+  - segunda copia del Journal, cifrada y en una ubicación independiente (la copia en otro disco local es la primera
+    protección, aprobada el 2026-11-29);
+  - acceso desde el móvil, Tailscale o un VPS: solución común para todos los módulos privados, con autenticación y
+    control de acceso. Mientras tanto, las rutas privadas solo responden al propio equipo y `PRIVATE_API_REMOTE` no
+    se activa;
   - arrastrar pivotes;
   - estadísticas comparadas entre análisis automático y manual (los datos ya quedan preparados);
   - dibujos libres (líneas de tendencia, zonas).
