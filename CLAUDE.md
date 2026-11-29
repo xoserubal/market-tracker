@@ -7303,6 +7303,18 @@ Dos notas de continuación del usuario. Detalle en `scripts/divergence_engine/RE
 - **Siguiente:** archivo de opciones (lunes) → GEX con Alpaca → Investment Behavior Analytics →
   EdgarTools/Cotdata → Decision Journal sobre el mismo SQLite → estructuras gráficas.
 - **Sin** backtests ni auditorías generales.
+- **Cierre definitivo (mismo día):**
+  - no ampliar más Divergence ni Journal: primero usarlos;
+  - las rutas privadas siguen solo en local y no se activa `PRIVATE_API_REMOTE=1`. El acceso desde el móvil, Tailscale
+    o un VPS se hará más adelante como solución común para todos los módulos privados, con autenticación;
+  - la copia en otro disco local es la primera protección; queda pendiente una segunda copia, cifrada y en otra
+    ubicación;
+  - el GEX con Alpaca se calcula en paralelo al actual y se comparan las fuentes antes de sustituir nada. Se
+    distinguen el OI observado, sus concentraciones, la gamma por contrato, la exposición estimada, la convención de
+    signo, el flip, los muros de calls y puts, y la calidad y frescura del dato. Sin dashboard complejo.
+  - Después: Investment Behavior Analytics → EdgarTools → Cotdata → ampliación del Decision Journal → estructuras
+    gráficas.
+  - Siguen como investigaciones complementarias los históricos autorizados de opciones y los flujos de ETF.
 
 - **Perfiles rápidos definitivos** (descriptivos):
 
