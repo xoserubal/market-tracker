@@ -174,6 +174,28 @@ def main():
                 check("private/ no se sirve", False)
             except urllib.error.HTTPError as e:
                 check("private/ no se sirve", e.code == 404)
+            # Las rutas privadas no responden por otra interfaz de red (IP de la red local).
+            import hashlib
+            lan = None
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                    s.connect(("10.255.255.255", 1))
+                    lan = s.getsockname()[0]
+            except Exception:
+                pass
+            if lan and not lan.startswith("127."):
+                codes = []
+                for u in ("/api/journal/items", "/api/divergence/index", "/api/journal/export"):
+                    try:
+                        urllib.request.urlopen(f"http://{lan}:{port}{u}", timeout=5)
+                        codes.append(200)
+                    except urllib.error.HTTPError as e:
+                        codes.append(e.code)
+                    except Exception:
+                        codes.append("sin_conexión")
+                check(f"rutas privadas cerradas desde la red ({lan})", all(c in (403, "sin_conexión") for c in codes), codes)
+            reg_hash = lambda: hashlib.sha256((tmp / "registry.jsonl").read_bytes() + (tmp / "registry_events.jsonl").read_bytes()).hexdigest()
+            h0 = reg_hash()
             # Journal: alta, revisión, hipótesis congelada y persistencia tras reiniciar.
             def post(url, body):
                 req = urllib.request.Request(base + url, data=json.dumps(body).encode(), method="POST",
@@ -189,7 +211,7 @@ def main():
                   and [r["payload"]["text"] for r in hist["revisions"]] == ["tesis", "tesis revisada"])
             c, hyp = post("/api/journal/items", {"kind": "hypothesis", "asset": "NVDA", "payload": {
                 "description": "x", "type": "quantitative", "initial_price": 100, "initial_price_date": "2026-11-27",
-                "deadline": "2027-01-29", "condition": {"type": "touch_above", "level": 120}}})
+                "deadline": "2099-01-29", "condition": {"type": "touch_above", "level": 120}}})
             c3, err = post(f"/api/journal/items/{hyp['id']}/revise", {"payload": {"deadline": "2027-12-31"}})
             check("journal: la hipótesis registrada no se puede modificar (409)", c == 200 and c3 == 409, err)
             c4, md = post("/api/journal/items", {"kind": "manual_div", "asset": "NVDA", "payload": {
@@ -198,6 +220,13 @@ def main():
                 "osc_a": {"t": "2026-10-01", "v": 30}, "osc_b": {"t": "2026-11-02", "v": 35},
                 "metrics": {"bars_between": 22, "price_change_pct": -5, "osc_change": 5, "osc_change_z": 0.8}}})
             check("journal: divergencia manual", c4 == 200 and md["payload"]["osc_b"]["t"] == "2026-11-02")
+            ev0 = idx["tickers"]["NVDA"]["ev"][0]["id"]
+            c5, hide = post("/api/journal/items", {"kind": "hide_auto", "asset": "NVDA", "payload": {"event_id": ev0, "hidden": True}})
+            post(f"/api/journal/items/{md['id']}/revise", {"payload": {"note": "editada"}, "reason": "test"})
+            post(f"/api/journal/items/{md['id']}/revise", {"payload": {"_deleted": True}, "reason": "test"})
+            idx2 = json.loads(urllib.request.urlopen(base + "/api/divergence/index").read())
+            check("editar, retirar u ocultar no altera el registro ni el índice del motor",
+                  c5 == 200 and reg_hash() == h0 and idx2["tickers"]["NVDA"]["ev"] == idx["tickers"]["NVDA"]["ev"])
             srv.terminate(); srv.wait(timeout=10)
             srv = subprocess.Popen(["node", str(ROOT / "server.js")], cwd=str(ROOT),
                                    env={**os.environ, "PORT": str(port), "DIVERGENCE_DIR": str(tmp), "NO_STARTUP_SYNC": "1",
@@ -210,7 +239,7 @@ def main():
                 except Exception:
                     time.sleep(0.5)
             items = json.loads(urllib.request.urlopen(base + "/api/journal/items?asset=NVDA").read())["items"]
-            check("journal: persiste tras reiniciar el servidor", {i["kind"] for i in items} == {"note", "hypothesis", "manual_div"})
+            check("journal: persiste tras reiniciar el servidor", {i["kind"] for i in items} == {"note", "hypothesis", "hide_auto"})
         finally:
             srv.terminate()
     print(f"{'todo OK' if not fails else f'{fails} fallos'}")

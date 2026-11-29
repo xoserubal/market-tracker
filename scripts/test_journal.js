@@ -82,6 +82,53 @@ check("precios reajustados (split) → no evaluable", r.status === "no_evaluable
 r = evaluateHypothesis({ ...base, type: "qualitative" }, bars);
 check("cualitativa: no se evalúa automáticamente", r.status === "pendiente" && /manual/.test(r.reason));
 
+// ── Reglas v2 del evaluador ─────────────────────────────────────────────
+r = evaluateHypothesis({ ...base, condition: { type: "touch_above", level: 110 } }, bars, { formLocalDate: "2026-01-05" });
+check("fecha de formulación en la zona de la bolsa: la sesión de ese día no entra", r.resolved_at === "2026-01-06" && r.sessions_to_resolution === 1, r);
+r = evaluateHypothesis({ ...base, condition: { type: "touch_above", level: 150 }, deadline: "2026-01-09" }, bars, { today: "2026-01-12" });
+check("vencida pero sin datos hasta la fecha límite → pendiente (no incumplida)", r.status === "pendiente" && /no llegan/.test(r.reason), r);
+const gappy = [B("2026-01-05", 100, 101, 99, 100), B("2026-01-20", 100, 101, 99, 100)];
+r = evaluateHypothesis({ ...base, condition: { type: "touch_above", level: 150 }, deadline: "2026-01-20" }, gappy);
+check("hueco en los datos → pendiente (no incumplida)", r.status === "pendiente" && /hueco/.test(r.reason), r);
+r = evaluateHypothesis({ ...base, condition: { type: "touch_above", level: 150 } }, bars.map(b => ({ ...b, h: b.h / 10, l: b.l / 10, c: b.c / 10, o: b.o / 10 })));
+check("discrepancia >25 %: posible revisión de escala, sin afirmar split", r.status === "no_evaluable" && /posible revisión de escala/.test(r.reason) && /sin confirmar/.test(r.reason));
+r = evaluateHypothesis({ ...base, condition: { type: "touch_above", level: 110 } }, bars);
+check("MFE/MAE hasta la vela de resolución (excursion_until)", r.excursion_until === "2026-01-06" && r.mae_pct === -3 && r.mfe_pct === 11 && r.rule === "journal-eval-v2", r);
+threw = false;
+try { J.create({ kind: "hypothesis", asset: "X", payload: { description: "d", type: "qualitative", deadline: "2020-01-01" } }); } catch (e) { threw = e.code === 400; }
+check("hipótesis prospectiva con fecha límite pasada: rechazada", threw);
+const retro = J.create({ kind: "hypothesis", asset: "X", mode: "retrospective", payload: { description: "d", type: "qualitative", deadline: "2020-01-01" } });
+check("observación retrospectiva con fecha pasada: aceptada y marcada", retro.mode === "retrospective");
+
+// ── Exportación, copia y restauración ───────────────────────────────────
+const { restoreFromExport, verifyDatabase } = require("../shared/journal-store");
+const dump = J.exportAll();
+const restored = restoreFromExport(JSON.parse(JSON.stringify(dump)), path.join(tmp, "restaurada.sqlite"));
+const R2 = createJournal(path.join(tmp, "restaurada.sqlite"));
+const same = JSON.stringify(R2.exportAll().revisions) === JSON.stringify(dump.revisions)
+  && JSON.stringify(R2.exportAll().evaluations) === JSON.stringify(dump.evaluations)
+  && JSON.stringify(R2.exportAll().items) === JSON.stringify(dump.items);
+check("restauración desde exportación: items, revisiones y evaluaciones idénticos", restored.ok && same, restored);
+check("…con notas, divergencias manuales e hipótesis", restored.kinds.note === 1 && restored.kinds.manual_div === 1 && restored.kinds.hypothesis === 2, restored.kinds);
+R2.close();
+const bk2 = path.join(tmp, "copia2", "j.sqlite");
+J.backup(bk2);
+const vb = verifyDatabase(bk2), vs = verifyDatabase(path.join(tmp, "j.sqlite"));
+const R3 = createJournal(bk2);
+check("copia de seguridad restaurable y con los mismos recuentos", vb.ok && vb.items === vs.items && vb.revisions === vs.revisions
+  && vb.evaluations === vs.evaluations && R3.list({ includeDeleted: true }).length === vs.items, { vb, vs });
+R3.close();
+const { rotate } = require("./journal_daily");
+const rdir = path.join(tmp, "rot"); fs.mkdirSync(rdir);
+for (let i = 0; i < 60; i++) {
+  const d = new Date(Date.UTC(2026, 0, 1) + i * 7 * 864e5).toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(rdir, `journal_${d}_000000.sqlite`), "x");
+}
+rotate(rdir);
+const left = fs.readdirSync(rdir).sort();
+check("rotación: 14 más recientes + última de cada mes (12 meses)", left.length >= 14 && left.length <= 26
+  && left.includes(`journal_${new Date(Date.UTC(2026, 0, 1) + 59 * 7 * 864e5).toISOString().slice(0, 10)}_000000.sqlite`), left.length);
+
 J.close();
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`${ok}/${ok + fail} OK`);

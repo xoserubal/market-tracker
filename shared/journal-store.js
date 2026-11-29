@@ -54,7 +54,7 @@ class JournalError extends Error {
 const isNum = v => typeof v === "number" && Number.isFinite(v);
 const point = p => p && DATE_RE.test(p.t) && isNum(p.v);
 
-function validate(kind, payload, { isCreate }) {
+function validate(kind, payload, { isCreate, mode }) {
   if (!payload || typeof payload !== "object") throw new JournalError(400, "payload vacío");
   if (payload._deleted) return;
   if (kind === "note") {
@@ -71,6 +71,8 @@ function validate(kind, payload, { isCreate }) {
     if (!payload.description) throw new JournalError(400, "descripción obligatoria");
     if (!["quantitative", "qualitative"].includes(payload.type)) throw new JournalError(400, "tipo: quantitative o qualitative");
     if (!DATE_RE.test(payload.deadline || "")) throw new JournalError(400, "fecha límite obligatoria (AAAA-MM-DD)");
+    if (mode !== "retrospective" && payload.deadline <= new Date().toISOString().slice(0, 10))
+      throw new JournalError(400, "una hipótesis prospectiva necesita una fecha límite futura");
     if (payload.type === "quantitative") {
       const c = payload.condition || {};
       if (!CONDITION_TYPES.includes(c.type)) throw new JournalError(400, "condición no válida");
@@ -104,7 +106,7 @@ function createJournal(dbPath, { defaultAuthor = "usuario" } = {}) {
     if (!KINDS.includes(kind)) throw new JournalError(400, "tipo no válido");
     if (!ASSET_RE.test(asset || "")) throw new JournalError(400, "activo no válido");
     const m = mode === "retrospective" ? "retrospective" : "prospective";
-    validate(kind, payload, { isCreate: true });
+    validate(kind, payload, { isCreate: true, mode: m });
     const id = crypto.randomUUID();
     const t = now();
     const who = author || defaultAuthor;
@@ -184,4 +186,39 @@ function createJournal(dbPath, { defaultAuthor = "usuario" } = {}) {
   return { db, create, revise, history, list, addEvaluation, exportAll, backup, close: () => db.close() };
 }
 
-module.exports = { createJournal, JournalError, KINDS, NOTE_CATEGORIES, CONDITION_TYPES, HYP_EDITABLE_KEYS };
+// Restaura una exportación JSON (exportAll) en una base nueva. Copia las filas tal cual (ids, fechas, autores):
+// las revisiones y evaluaciones se restauran, no se recrean.
+function restoreFromExport(exp, destPath) {
+  if (fs.existsSync(destPath)) throw new JournalError(409, "el destino ya existe");
+  const db = openJournal(destPath);
+  db.exec("BEGIN");
+  try {
+    const ins = (table, cols, rows) => {
+      const st = db.prepare(`INSERT INTO ${table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`);
+      rows.forEach(r => st.run(...cols.map(c => r[c] ?? null)));
+    };
+    ins("items", ["id", "kind", "asset", "created_at", "author", "mode"], exp.items);
+    ins("revisions", ["item_id", "rev", "created_at", "author", "reason", "payload"], exp.revisions);
+    ins("evaluations", ["item_id", "evaluated_at", "status", "method", "data_as_of", "details", "author"], exp.evaluations);
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); db.close(); throw e; }
+  db.close();
+  return verifyDatabase(destPath);
+}
+
+// Comprobación de una copia: integridad de SQLite y recuento por tabla y tipo.
+function verifyDatabase(dbPath) {
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const integrity = db.prepare("PRAGMA integrity_check").get();
+    const count = t => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
+    const kinds = {};
+    db.prepare("SELECT kind, COUNT(*) AS n FROM items GROUP BY kind").all().forEach(r => { kinds[r.kind] = r.n; });
+    return { ok: Object.values(integrity)[0] === "ok", items: count("items"), revisions: count("revisions"),
+             evaluations: count("evaluations"), kinds };
+  } finally { db.close(); }
+}
+
+module.exports = { createJournal, restoreFromExport, verifyDatabase, JournalError, KINDS, NOTE_CATEGORIES,
+                   CONDITION_TYPES, HYP_EDITABLE_KEYS };
