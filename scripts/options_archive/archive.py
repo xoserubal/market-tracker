@@ -156,6 +156,7 @@ class Client:
         self.h = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": sec, "User-Agent": "market-tracker-options-archive"}
         self.calls: collections.deque = collections.deque()
         self.n_requests = 0
+        self.http_errors: collections.Counter = collections.Counter()   # códigos de error, también los reintentados
 
     def _throttle(self):
         now = time.monotonic()
@@ -176,10 +177,12 @@ class Client:
                     return json.loads(r.read())
             except urllib.error.HTTPError as e:
                 last = f"HTTP {e.code}: {e.read()[:200].decode('utf-8', 'replace')}"
+                self.http_errors[str(e.code)] += 1
                 if e.code not in (429, 500, 502, 503, 504):
                     raise RuntimeError(last) from None
             except (urllib.error.URLError, TimeoutError, OSError) as e:
                 last = f"{type(e).__name__}: {e}"
+                self.http_errors[type(e).__name__] += 1
             time.sleep(2 * (attempt + 1) ** 2)
         raise RuntimeError(last)
 
@@ -418,6 +421,7 @@ def capture(env: dict, root: Path, session: str, unds: list[str], force: bool = 
             continue
         started = utcnow()
         req0 = client.n_requests
+        err0 = dict(client.http_errors)
         rec = {"kind": "capture", "schema": SCHEMA_VERSION, "trading_date": d, "session": session,
                "underlying": und, "started_utc": started.isoformat(), "source": "alpaca",
                "feed": "indicative", "host": os.environ.get("COMPUTERNAME", "")}
@@ -448,7 +452,8 @@ def capture(env: dict, root: Path, session: str, unds: list[str], force: bool = 
         except Exception as e:  # noqa: BLE001 — se registra y se reintenta en el siguiente tick
             rec.update({"status": "failed", "error": f"{type(e).__name__}: {e}"[:400]})
         rec.update({"finished_utc": utcnow().isoformat(), "seconds": round((utcnow() - started).total_seconds(), 1),
-                    "requests": client.n_requests - req0})
+                    "requests": client.n_requests - req0,
+                    "http_errors": {k: v - err0.get(k, 0) for k, v in client.http_errors.items() if v - err0.get(k, 0)}})
         append_jsonl(root / "manifest" / "runs.jsonl", rec)
         results.append(rec)
     return results

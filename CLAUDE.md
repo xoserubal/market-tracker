@@ -7170,6 +7170,20 @@ no commiteadas, fijan el orden: 1 archivo de opciones, 2 Divergence Engine, 3 Te
   - medir en `oi_probe.jsonl` a qué hora publica Alpaca el OI;
   - elegir destino de la copia;
   - captura de prueba del sábado en un directorio aparte (prescindible).
+- **Verificación diaria (2026-11-29):** `py -3 scripts/options_archive/day_report.py --date AAAA-MM-DD`.
+  - Revisa la lista de la resolución: ejecución y huecos de la tarea, hora de publicación del OI, páginas,
+    contratos sin foto, OI y su fecha, vencimientos y 0DTE, multiplicadores y raíces, cotizaciones (presencia,
+    antigüedad, cruzadas), IV y griegas, marcas de tiempo, espacio, duración, peticiones y errores HTTP, y la
+    reconstrucción del GEX con `gex_check.py`.
+  - Solo recuentos, proporciones y tiempos: ni precios ni niveles derivados (el flip queda fuera del informe).
+  - Se guarda en `<archivo>/checks/`.
+  - Las capturas registran ahora `http_errors` por código (429 incluido), también los reintentados.
+- **Captura de prueba del sábado:**
+  - **Resultados:** los 5 subyacentes reconstruyen el GEX; falta siempre el contexto `^RVX`; hay contratos sin foto
+    (SPY 488, QQQ 178, IWM 58); 0 contratos no estándar.
+  - **Para la fase del GEX:** el motor trata como PM 9 322 contratos SPX con liquidación AM.
+  - **Riesgo:** con poca memoria libre en el equipo, pandas o pyarrow pueden fallar al leer (visto una vez el
+    29-nov, al reintentar fue bien).
 
 ## Divergence Engine V1 — núcleo y pruebas (implementado 2026-11-29)
 
