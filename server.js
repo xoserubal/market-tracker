@@ -684,6 +684,46 @@ app.get("/api/trullas-signals", (_req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// ── Divergence Engine (scripts/divergence_scan.py) ────────────────────────
+// Índice compacto (lo lee el Screener) y detalle por ticker bajo demanda (gráfico). Se generan en local, en
+// DIVERGENCE_DIR (por defecto private/divergence/, fuera de git): contienen velas y series derivadas de Yahoo, de
+// uso personal. En la nube no existen y las rutas devuelven 404 con { error: "no_data" }.
+const DIVERGENCE_DIR = process.env.DIVERGENCE_DIR || path.join(__dirname, "private", "divergence");
+// Referencia sectorial para la fuerza relativa del gráfico: SPDR del sector de Yahoo, solo para empresas de EE.UU.
+// cotizadas en EE.UU. (sin sufijo). Fuera de eso no hay una referencia válida: N/D. Se resuelve aquí, en el
+// servidor, porque ticker_yahoo_meta.json es de la capa de etiquetas y el motor no puede leerla.
+const SECTOR_SPDR = {
+  "Technology": "XLK", "Healthcare": "XLV", "Financial Services": "XLF", "Consumer Cyclical": "XLY",
+  "Consumer Defensive": "XLP", "Energy": "XLE", "Industrials": "XLI", "Basic Materials": "XLB",
+  "Real Estate": "XLRE", "Communication Services": "XLC", "Utilities": "XLU",
+};
+function sectorRef(ticker) {
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(__dirname, "docs", "data", "ticker_yahoo_meta.json"), "utf8"));
+    const m = (meta.tickers || {})[ticker];
+    if (!m || /[.^=]/.test(ticker) || m.quoteType !== "EQUITY" || m.country !== "United States") return null;
+    const etf = SECTOR_SPDR[m.sector];
+    return etf ? { sector: m.sector, etf } : null;
+  } catch { return null; }
+}
+app.get("/api/divergence/index", (_req, res) => {
+  const f = path.join(DIVERGENCE_DIR, "index.json");
+  if (!fs.existsSync(f)) return res.status(404).json({ error: "no_data" });
+  res.type("application/json").send(fs.readFileSync(f, "utf8"));
+});
+app.get("/api/divergence/detail/:ticker", (req, res) => {
+  const t = req.params.ticker;
+  if (!/^[A-Za-z0-9.^=\-]{1,20}$/.test(t)) return res.status(400).json({ error: "bad_ticker" });
+  const f = path.join(DIVERGENCE_DIR, "detail", `${t}.json`);
+  if (!fs.existsSync(f)) return res.status(404).json({ error: "no_data" });
+  try {
+    const d = JSON.parse(fs.readFileSync(f, "utf8"));
+    d.sector_ref = sectorRef(t);
+    d.market_ref = /[.^=]/.test(t) || t.endsWith("-USD") ? null : "SPY";
+    res.json(d);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // ── Signals History ───────────────────────────────────────────────────────
 const SIGNALS_FILE = path.join(LOCAL_STATE_DIR, "signals_history.json");
 
@@ -1323,6 +1363,8 @@ app.listen(PORT, () => {
   console.log(`✅ Market Tracker → http://localhost:${PORT}${CLOUD ? "  (modo nube: solo lectura, con contraseña)" : ""}`);
   // En la nube no hay repo git ni TWS: los datos llegan con cada despliegue.
   if (CLOUD) return;
+  // NO_STARTUP_SYNC=1: servidor de pruebas o de capturas, sin git pull ni sincronización de IBKR.
+  if (process.env.NO_STARTUP_SYNC === "1") return;
   // Pull automático al arrancar para tener los datos más recientes de GitHub
   gitPull((err, msg) => {
     if (err) console.log("⚠ git pull al iniciar:", msg);

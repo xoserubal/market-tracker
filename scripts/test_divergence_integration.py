@@ -1,0 +1,168 @@
+"""Pruebas de integración del Divergence Engine: generador → índice/detalle → filtros JS del Screener → rutas HTTP.
+
+  py -3 scripts/test_divergence_integration.py            # usa el caché OHLCV de research/ (sin red)
+  py -3 scripts/test_divergence_integration.py --http     # además arranca server.js en un puerto libre
+
+No toca private/divergence: escribe en un directorio temporal (DIVERGENCE_DIR).
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+CACHE = ROOT / "research" / "trullas_divergence_backtest_v1" / "ohlcv_cache.json"
+TICKERS = ["NVDA", "JD", "FDR.AX", "GGAL"]
+fails = 0
+
+
+def check(name, ok, info=""):
+    global fails
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f": {info}"))
+    fails += 0 if ok else 1
+
+
+def _daily(v):
+    df = pd.DataFrame(v)
+    return pd.DataFrame({k.lower(): df[k].astype(float).to_numpy() for k in ("Open", "High", "Low", "Close", "Volume")},
+                        index=pd.DatetimeIndex(df["Date"]))
+
+
+def main():
+    if not CACHE.exists():
+        print("Sin caché OHLCV (research/trullas_divergence_backtest_v1/ohlcv_cache.json): nada que probar.")
+        return
+    data = json.loads(CACHE.read_text(encoding="utf-8"))
+    tmp = Path(tempfile.mkdtemp(prefix="div_int_"))
+    os.environ["DIVERGENCE_DIR"] = str(tmp)
+    import importlib
+    import divergence_scan as S
+    importlib.reload(S)
+    from divergence_engine import EngineConfig
+    cfg = EngineConfig()
+    prices = {t: _daily(data[t]) for t in TICKERS + ["SPY"] if t in data}
+    pd.to_pickle(prices, tmp / "_prices.pkl")
+    t0 = time.time()
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "divergence_scan.py"), "--no-fetch",
+                        "--tickers", ",".join(TICKERS)], capture_output=True, text=True, encoding="utf-8",
+                       env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    check("el generador termina sin error", r.returncode == 0, r.stderr[-800:])
+    elapsed = time.time() - t0
+    idx = json.loads((tmp / "index.json").read_text(encoding="utf-8"))
+    check("índice con los 4 tickers", set(idx["tickers"]) == set(TICKERS), list(idx["tickers"]))
+    # Índice ↔ detalle: cada evento del índice existe en el detalle, con el mismo estado.
+    bad = []
+    for tk, s in idx["tickers"].items():
+        det = json.loads((tmp / "detail" / f"{tk}.json").read_text(encoding="utf-8"))
+        ids = {e["event_id"]: e for tfd in det["timeframes"].values() for e in tfd["events"]}
+        for e in s["ev"]:
+            d = ids.get(e["id"])
+            if d is None or d["status"] != e["st"]:
+                bad.append((tk, e["id"]))
+        sup = [e for tfd in det["timeframes"].values() for e in tfd["events"] if e["reason"] == "pivot_superseded"]
+        if sup:
+            bad.append((tk, "superseded en detalle"))
+        for e in s["ev"]:
+            if e["st"] == "confirmed" and not (e["vig"] and e["age_bars"] <= idx["active_bars"]):
+                bad.append((tk, "confirmada no vigente en el índice", e["id"]))
+            if e["st"] == "invalidated" and e.get("why") != "pivot_broken":
+                bad.append((tk, "invalidada no por ruptura", e["id"]))
+    check("índice coherente con el detalle (estado, vigencia, sin provisionales superadas)", not bad, bad[:5])
+    # Velas abiertas: ninguna vela agregada termina después de la última diaria.
+    last = {tk: s["last"] for tk, s in idx["tickers"].items()}
+    late = [(tk, tf) for tk in TICKERS for tf, tfd in json.loads((tmp / "detail" / f"{tk}.json").read_text(
+        encoding="utf-8"))["timeframes"].items() if tfd["t"] and tfd["t"][-1] > last[tk]]
+    check("ninguna vela agregada posterior a la última sesión", not late, late)
+    # N/D: FDR.AX (Australia) no tiene RS frente a SPY.
+    cov = idx["tickers"]["FDR.AX"]["cov"]
+    check("RS N/D fuera de EE.UU. sin excluir el activo", all("rs" in c["nd"] for c in cov.values())
+          and len(idx["tickers"]["FDR.AX"]["ev"]) > 0, cov)
+    # Registro: dos ficheros, segunda pasada sin duplicados.
+    n1 = sum(1 for _ in (tmp / "registry.jsonl").open(encoding="utf-8"))
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "divergence_scan.py"), "--no-fetch",
+                    "--tickers", ",".join(TICKERS)], capture_output=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    n2 = sum(1 for _ in (tmp / "registry.jsonl").open(encoding="utf-8"))
+    check("segunda pasada no duplica el registro", n1 == n2 and n1 > 0, (n1, n2))
+    check("registro de atributos por evento", (tmp / "registry_events.jsonl").exists())
+    # Filtros JS del Screener sobre el índice real.
+    js = r"""
+      const L = require(process.argv[1]); const idx = require(process.argv[2]);
+      const ev = Object.values(idx.tickers).flatMap(s => s.ev);
+      const n = p => L.divMatch(ev, p).length;
+      const out = {
+        all: n({ state: 'todas' }), vig: n({}), prov: n({ state: 'provisionales' }),
+        inval: n({ state: 'invalidadas' }), both: n({ state: 'con_provisionales' }),
+        rsiD: n({ state: 'todas', indicators: ['rsi'], timeframes: ['D'] }),
+        cn2: n({ state: 'todas', cnMin: 2 }), z1: n({ state: 'todas', zMin: 1 }),
+        expect: { vig: ev.filter(e => e.st === 'confirmed' && e.vig).length, prov: ev.filter(e => e.st === 'provisional').length,
+                  inval: ev.filter(e => e.st === 'invalidated').length,
+                  rsiD: ev.filter(e => e.ind === 'rsi' && e.tf === 'D').length, cn2: ev.filter(e => (e.cn || 1) >= 2).length,
+                  z1: ev.filter(e => e.z != null && Math.abs(e.z) >= 1).length },
+      };
+      const q = { _div: { events: ev, matched: L.divMatch(ev, {}) } };
+      out.evalPass = L.evalDivergenceMatch(q).pass; out.noData = L.evalDivergenceMatch({}).status;
+      console.log(JSON.stringify(out));"""
+    p = subprocess.run(["node", "-e", js, str(ROOT / "shared" / "screener-lib.js"), str(tmp / "index.json")],
+                       capture_output=True, text=True, encoding="utf-8")
+    o = json.loads(p.stdout or "{}")
+    ex = o.get("expect", {})
+    check("filtros JS: estados, indicador, temporalidad, confluencia, |z|",
+          o.get("vig") == ex.get("vig") and o.get("prov") == ex.get("prov") and o.get("inval") == ex.get("inval")
+          and o.get("both") == ex.get("vig", 0) + ex.get("prov", 0) and o.get("all") == o.get("vig") + o.get("prov") + o.get("inval")
+          and o.get("rsiD") == ex.get("rsiD") and o.get("cn2") == ex.get("cn2") and o.get("z1") == ex.get("z1")
+          and o.get("noData") == "no_data", p.stdout + p.stderr)
+    sizes = {"index_kb": round((tmp / "index.json").stat().st_size / 1024, 1),
+             "detail_kb_por_ticker": round(sum(f.stat().st_size for f in (tmp / "detail").glob("*.json")) / 1024 / 4, 1)}
+    print(f"     tiempo del generador {elapsed:.1f} s para {len(TICKERS)} tickers · {sizes}")
+    if "--http" in sys.argv:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        srv = subprocess.Popen(["node", str(ROOT / "server.js")], cwd=str(ROOT),
+                               env={**os.environ, "PORT": str(port), "DIVERGENCE_DIR": str(tmp), "NO_STARTUP_SYNC": "1"},
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            base = f"http://127.0.0.1:{port}"
+            for _ in range(60):
+                try:
+                    urllib.request.urlopen(base + "/healthz", timeout=1)
+                    break
+                except Exception:
+                    time.sleep(0.5)
+            ix = json.loads(urllib.request.urlopen(base + "/api/divergence/index").read())
+            check("HTTP /api/divergence/index", set(ix["tickers"]) == set(TICKERS))
+            dt = json.loads(urllib.request.urlopen(base + "/api/divergence/detail/NVDA").read())
+            check("HTTP detalle NVDA con referencia de mercado", dt.get("market_ref") == "SPY" and "D" in dt["timeframes"])
+            try:
+                urllib.request.urlopen(base + "/api/divergence/detail/NOEXISTE")
+                check("HTTP 404 sin datos", False)
+            except urllib.error.HTTPError as e:
+                check("HTTP 404 sin datos", e.code == 404)
+            try:
+                urllib.request.urlopen(base + "/api/divergence/detail/..%2Fx")
+                check("HTTP rechaza tickers no válidos", False)
+            except urllib.error.HTTPError as e:
+                check("HTTP rechaza tickers no válidos", e.code in (400, 404))
+            try:
+                urllib.request.urlopen(base + "/private/divergence/index.json")
+                check("private/ no se sirve", False)
+            except urllib.error.HTTPError as e:
+                check("private/ no se sirve", e.code == 404)
+        finally:
+            srv.terminate()
+    print(f"{'todo OK' if not fails else f'{fails} fallos'}")
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()
