@@ -249,6 +249,41 @@ def test_registry_dedup_and_revision():
                                                            sorted(tr2, key=lambda r: r["transition_bar"])}
 
 
+def test_registry_two_files_and_effective_date():
+    cfg = replace(CFG, warmup=40)
+    bars = _bars(_walk(300, 8))
+    tr = batch_transitions(bars, INDICATORS["rsi"](bars), "rsi", cfg, {"ticker": "T", "timeframe": "D"})
+    scope = {"ticker": "T", "timeframe": "D", "indicator": "rsi", "config_hash": cfg.config_hash()}
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp) / "reg.jsonl"
+        registry.sync(p, tr, scope, "2025-01-01")
+        rows = registry.load(p)
+        evs = registry.load(registry.events_path(p))
+        assert len(evs) == len({r["event_id"] for r in tr}) and len({e["event_id"] for e in evs}) == len(evs)
+        assert all("a_price" not in r and r["effective_date"] == r["transition_bar"] and r["backfill"] for r in rows)
+        assert all("a_price" in e and "family" in e for e in evs)
+        # `since` acota lo que se registra sin cambiar el cálculo.
+        p2 = Path(tmp) / "reg2.jsonl"
+        cut = sorted({r["transition_bar"] for r in tr})[len(tr) // 2]
+        registry.sync(p2, tr, scope, "2025-01-01", since=cut)
+        assert all(r["transition_bar"] >= cut for r in registry.load(p2))
+
+
+def test_min_history_and_groups():
+    from divergence_engine.oscillators import GROUP, MIN_HISTORY, compute
+    from divergence_engine.detector import confluence
+    bars = _bars(_walk(400, 9))
+    for ind in ("rsi", "macd_line", "mfi", "obv", "koncorde_blue"):
+        x = compute(ind, bars)
+        assert np.isnan(x[: MIN_HISTORY[ind]]).all() and not np.isnan(x[MIN_HISTORY[ind] + 5:]).all(), ind
+    # Historia insuficiente: todo N/D, sin error.
+    assert np.isnan(compute("macd_line", bars.iloc[:100])).all()
+    st = [{"ticker": "T", "timeframe": "D", "family": "regular_bullish", "b_date": "2025-01-10", "indicator": i,
+           "status": "confirmed"} for i in ("rsi", "macd_line", "obv")]
+    c = confluence(st, GROUP)[0]
+    assert c["n_indicators"] == 3 and c["n_groups"] == 2 and c["groups"] == ["momentum", "volume"]
+
+
 # ── Regresión contra Trullás ─────────────────────────────────────────────
 
 def test_regression_trullas():

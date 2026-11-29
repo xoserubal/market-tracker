@@ -66,3 +66,22 @@ INDICATORS = {
     "macd_line": macd_line, "macd_hist": macd_hist, "rsi": rsi, "obv": obv, "mfi": mfi,
     "koncorde_blue": koncorde_blue, "rs": rs_line,
 }
+
+# Historia mínima, en barras de la temporalidad, a partir de la cual el valor ya no depende de dónde empieza la
+# serie: un cambio de inicio de 300 barras (60 en semanal) deja la diferencia por debajo de 0,5 puntos (RSI, MFI,
+# Koncorde) o del 1 % de la mediana de |línea MACD|. Percentil 99 medido sobre los 117 tickers del Portfolio Tracker
+# en D y W (2026-11-29), redondeado al alza. Antes de esa barra, el oscilador vale NaN: N/D, sin eliminar el activo.
+# OBV y RS no lo necesitan: solo se comparan diferencias o cocientes del mismo día.
+MIN_HISTORY = {"rsi": 85, "mfi": 15, "macd_line": 120, "macd_hist": 110, "koncorde_blue": 130, "obv": 2, "rs": 1}
+
+# Familias informativas, para separar la confluencia entre indicadores parecidos de la confluencia entre fuentes
+# distintas.
+GROUP = {"macd_line": "momentum", "macd_hist": "momentum", "rsi": "momentum",
+         "obv": "volume", "mfi": "volume", "koncorde_blue": "volume", "rs": "relative"}
+
+
+def compute(name: str, bars: pd.DataFrame, benchmark: pd.Series | None = None) -> np.ndarray:
+    """Oscilador `name` con NaN en las barras anteriores a su historia mínima."""
+    x = np.asarray(INDICATORS[name](bars, benchmark=benchmark), dtype=float).copy()
+    x[: MIN_HISTORY.get(name, 0)] = np.nan
+    return x

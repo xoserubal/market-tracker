@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .bars import resample
+from .bars import BAR_SCHEME, resample
 from .config import ALGO_VERSION, EngineConfig
 from .detector import batch_transitions, confluence
-from .oscillators import INDICATORS
+from .oscillators import compute
 
 __all__ = ["ALGO_VERSION", "EngineConfig", "analyze"]
 
@@ -34,6 +34,7 @@ def analyze(daily: pd.DataFrame, ticker: str, *, timeframes=("D", "3D", "W"),
             bench = resample(pd.DataFrame({"open": benchmark, "high": benchmark, "low": benchmark,
                                            "close": benchmark, "volume": 0.0}), tf)["close"]
         for ind in indicators:
-            osc = INDICATORS[ind](bars, benchmark=bench)
-            out += batch_transitions(bars, osc, ind, cfg, {"ticker": ticker, "timeframe": tf, "source": source})
+            osc = compute(ind, bars, benchmark=bench)
+            meta = {"ticker": ticker, "timeframe": tf, "source": source, "bar_scheme": BAR_SCHEME[tf]}
+            out += batch_transitions(bars, osc, ind, cfg, meta)
     return out

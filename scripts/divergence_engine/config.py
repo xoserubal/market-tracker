@@ -9,7 +9,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass, field
 
-ALGO_VERSION = "div-v1.0"
+ALGO_VERSION = "div-v1.1"
 
 FAMILIES = ("regular_bullish", "hidden_bullish", "regular_bearish", "hidden_bearish")
 BULLISH = ("regular_bullish", "hidden_bullish")
@@ -32,7 +32,8 @@ class EngineConfig:
     allow_equal: bool = False     # ¿cuenta un empate exacto como mínimo más bajo / máximo más alto?
     families: tuple = FAMILIES
     # Indicadores
-    warmup: int = 100             # barras iniciales sin pivotes evaluables (ver research/indicator_parity_v1)
+    warmup: int = 0               # barras iniciales extra sin pivotes; el calentamiento propio de cada indicador
+                                  # está en oscillators.MIN_HISTORY (el oscilador vale NaN hasta entonces)
     intensity_window: int = 252   # ventana (causal) para normalizar el cambio del oscilador
     # Invalidación tras confirmar: alcista si un cierre rompe el mínimo del pivote b; bajista, el máximo
     invalidate_on_break: bool = True

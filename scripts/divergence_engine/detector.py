@@ -22,6 +22,7 @@ recomendaciones.
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 from dataclasses import dataclass
 
@@ -82,15 +83,22 @@ def find_pairs(pivots: list[Pivot], price: np.ndarray, osc: np.ndarray, cfg: Eng
     kind = pivots[0].kind if pivots else None
     if kind is None:
         return []
-    confirmed = [p for p in pivots if p.status == "confirmed"]
+    confirmed = [p for p in pivots if p.status == "confirmed" and p.index >= cfg.warmup
+                 and not np.isnan(osc[p.index])]          # ordenados por índice
+    conf_idx = [p.index for p in confirmed]
     min_d = max(cfg.min_bars, cfg.right)
     out = []
     for b in pivots:
         if b.index < cfg.warmup or np.isnan(osc[b.index]):
             continue
-        prev = [a for a in confirmed if a.end_index <= b.index and min_d <= b.index - a.index <= cfg.max_bars
-                and a.index >= cfg.warmup and not np.isnan(osc[a.index])]
-        prev = sorted(prev, key=lambda p: -p.index)[: cfg.max_lookback_pivots]
+        lo = bisect.bisect_left(conf_idx, b.index - cfg.max_bars)
+        hi = bisect.bisect_right(conf_idx, b.index - min_d)
+        prev = []
+        for a in reversed(confirmed[lo:hi]):            # del más cercano al más lejano
+            if a.end_index <= b.index:
+                prev.append(a)
+                if len(prev) == cfg.max_lookback_pivots:
+                    break
         for a in prev:
             pa, pb = price[a.index], price[b.index]
             if pa == 0 or abs(pb - pa) / abs(pa) * 100 < cfg.min_price_change_pct:
@@ -103,10 +111,25 @@ def find_pairs(pivots: list[Pivot], price: np.ndarray, osc: np.ndarray, cfg: Eng
     return out
 
 
-def event_id(meta: dict, cfg: EngineConfig, indicator: str, pair: Pair, dates: pd.DatetimeIndex) -> str:
-    key = "|".join([ALGO_VERSION, cfg.config_hash(), str(meta.get("ticker")), str(meta.get("timeframe")),
-                    indicator, pair.family, str(dates[pair.a.index].date()), str(dates[pair.b.index].date())])
+_HASHES: dict[int, tuple] = {}
+
+
+def _cfg_hash(cfg: EngineConfig) -> str:
+    """Huella de la configuración, memorizada por objeto (EngineConfig no es hashable por el campo `extra`)."""
+    hit = _HASHES.get(id(cfg))
+    if hit is None or hit[0] is not cfg:
+        hit = _HASHES[id(cfg)] = (cfg, cfg.config_hash())
+    return hit[1]
+
+
+def _event_key(ticker, timeframe, indicator, family, a_date, b_date, chash) -> str:
+    key = "|".join([ALGO_VERSION, chash, str(ticker), str(timeframe), indicator, family, a_date, b_date])
     return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def event_id(meta: dict, cfg: EngineConfig, indicator: str, pair: Pair, dates: pd.DatetimeIndex) -> str:
+    return _event_key(meta.get("ticker"), meta.get("timeframe"), indicator, pair.family,
+                      str(dates[pair.a.index].date()), str(dates[pair.b.index].date()), _cfg_hash(cfg))
 
 
 def _break_index(price: np.ndarray, pair: Pair, start: int, stop: int) -> int | None:
@@ -146,24 +169,36 @@ def _intensity(pair: Pair, price: np.ndarray, osc: np.ndarray, cfg: EngineConfig
     }
 
 
-def _record(pair, bar, status, reason, *, bars, price, osc, indicator, cfg, meta) -> dict:
-    d = bars.index
+def _ctx(bars: pd.DataFrame) -> dict:
+    """Fechas como texto, calculadas una vez por serie (indexar pandas en cada evento es lo más lento)."""
+    ds = [str(x)[:10] for x in bars.index.values.astype("datetime64[D]")]
+    fd = None
+    if "first_date" in bars.columns:
+        fd = [str(x)[:10] for x in pd.DatetimeIndex(bars["first_date"]).values.astype("datetime64[D]")]
+    return {"d": ds, "fd": fd}
+
+
+def _record(pair, bar, status, reason, *, bars, price, osc, indicator, cfg, meta, ctx=None) -> dict:
+    ctx = ctx or _ctx(bars)
+    d = ctx["d"]
     a, b = pair.a.index, pair.b.index
+    chash = _cfg_hash(cfg)
     rec = {
-        "event_id": event_id(meta, cfg, indicator, pair, d),
-        "algo_version": ALGO_VERSION, "config_hash": cfg.config_hash(),
+        "event_id": _event_key(meta.get("ticker"), meta.get("timeframe"), indicator, pair.family, d[a], d[b], chash),
+        "algo_version": ALGO_VERSION, "config_hash": chash,
         "source": meta.get("source"), "ticker": meta.get("ticker"), "timeframe": meta.get("timeframe"),
+        "bar_scheme": meta.get("bar_scheme"),
         "indicator": indicator, "family": pair.family, "pivot_kind": pair.b.kind,
-        "a_date": str(d[a].date()), "a_price": float(price[a]), "a_osc": float(osc[a]),
-        "b_date": str(d[b].date()), "b_price": float(price[b]), "b_osc": float(osc[b]),
+        "a_date": d[a], "a_price": float(price[a]), "a_osc": float(osc[a]),
+        "b_date": d[b], "b_price": float(price[b]), "b_osc": float(osc[b]),
         "status": status, "reason": reason or None,
-        "transition_bar": str(d[bar].date()),
+        "transition_bar": d[bar],
         **_intensity(pair, price, osc, cfg),
     }
-    if "first_date" in bars.columns:
-        rec["b_first_date"] = str(pd.Timestamp(bars["first_date"].iloc[b]).date())
+    if ctx["fd"] is not None:
+        rec["b_first_date"] = ctx["fd"][b]
     if status == "confirmed":
-        nxt = np.busday_offset(np.datetime64(d[bar].date()), 1, roll="forward")
+        nxt = np.busday_offset(np.datetime64(d[bar]), 1, roll="forward")
         rec["first_operable_session"] = str(nxt)   # aproximación: no descuenta festivos
     return rec
 
@@ -184,10 +219,11 @@ def batch_transitions(bars: pd.DataFrame, osc: np.ndarray, indicator: str, cfg: 
     """Todas las transiciones de la serie completa, en el orden en que se habrían producido."""
     n = len(bars)
     out = []
+    ctx = _ctx(bars)
     for pair, price in _all_pairs(bars, osc, cfg, n - 1):
         for bar, st, why in _status_timeline(pair, price, cfg, n - 1):
             out.append(_record(pair, bar, st, why, bars=bars, price=price, osc=osc, indicator=indicator,
-                               cfg=cfg, meta=meta))
+                               cfg=cfg, meta=meta, ctx=ctx))
     return sorted(out, key=lambda r: (r["transition_bar"], r["event_id"], r["status"] != "provisional"))
 
 
@@ -197,9 +233,11 @@ def state_at(bars: pd.DataFrame, osc: np.ndarray, indicator: str, cfg: EngineCon
     sub = bars.iloc[: t + 1]
     o = osc[: t + 1]
     out = {}
+    ctx = _ctx(sub)
     for pair, price in _all_pairs(sub, o, cfg, t):
         bar, st, why = _status_timeline(pair, price[: t + 1], cfg, t)[-1]
-        rec = _record(pair, bar, st, why, bars=sub, price=price, osc=o, indicator=indicator, cfg=cfg, meta=meta)
+        rec = _record(pair, bar, st, why, bars=sub, price=price, osc=o, indicator=indicator, cfg=cfg, meta=meta,
+                      ctx=ctx)
         out[rec["event_id"]] = rec
     return out
 
@@ -219,19 +257,25 @@ def incremental_transitions(bars, osc_fn, indicator, cfg, meta, start: int = 0) 
     return sorted(out, key=lambda r: (r["transition_bar"], r["event_id"], r["status"] != "provisional"))
 
 
-def confluence(states: list[dict]) -> list[dict]:
-    """Agrupa los eventos vivos de la misma vela, familia y par de pivotes en distintos indicadores.
-    Es un recuento, no una probabilidad."""
+def confluence(states: list[dict], groups: dict[str, str] | None = None) -> list[dict]:
+    """Agrupa los eventos vivos del mismo ticker, vela, familia y pivote b en distintos indicadores (cada indicador
+    puede emparejar b con un pivote anterior distinto). Es un recuento, no una probabilidad.
+    `n_groups` cuenta familias informativas distintas (momentum, volumen, relativa); `n_indicators`, indicadores."""
+    if groups is None:
+        from .oscillators import GROUP as groups
     g: dict[tuple, dict] = {}
     for r in states:
         if r["status"] == "invalidated":
             continue
-        k = (r["ticker"], r["timeframe"], r["family"], r["a_date"], r["b_date"])
-        e = g.setdefault(k, {"ticker": k[0], "timeframe": k[1], "family": k[2], "a_date": k[3],
-                             "b_date": k[4], "indicators": [], "statuses": {}})
-        e["indicators"].append(r["indicator"])
+        k = (r["ticker"], r["timeframe"], r["family"], r["b_date"])
+        e = g.setdefault(k, {"ticker": k[0], "timeframe": k[1], "family": k[2], "b_date": k[3],
+                             "indicators": [], "statuses": {}})
+        if r["indicator"] not in e["statuses"]:
+            e["indicators"].append(r["indicator"])
         e["statuses"][r["indicator"]] = r["status"]
     for e in g.values():
         e["indicators"].sort()
         e["n_indicators"] = len(e["indicators"])
-    return sorted(g.values(), key=lambda e: (-e["n_indicators"], e["b_date"]))
+        e["groups"] = sorted({groups.get(i, i) for i in e["indicators"]})
+        e["n_groups"] = len(e["groups"])
+    return sorted(g.values(), key=lambda e: (-e["n_groups"], -e["n_indicators"], e["b_date"]))

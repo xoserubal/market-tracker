@@ -17,6 +17,9 @@ import pandas as pd
 
 EPOCH_3D = np.datetime64("2000-01-03")
 TIMEFRAMES = ("D", "3D", "W", "M")
+# Identificador de cada esquema de velas, guardado en cada evento. "3D-fixed" no es el 3D de Koncorde
+# ("3D-trailing" en koncorde_calculator: el último bloque son las 3 últimas sesiones y todos se desplazan cada día).
+BAR_SCHEME = {"D": "D", "3D": "3D-fixed@2000-01-03", "W": "W-mon-fri", "M": "M-calendar"}
 
 
 def _keys(dates: np.ndarray, tf: str) -> np.ndarray:
