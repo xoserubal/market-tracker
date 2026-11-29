@@ -198,8 +198,15 @@ def _record(pair, bar, status, reason, *, bars, price, osc, indicator, cfg, meta
     if ctx["fd"] is not None:
         rec["b_first_date"] = ctx["fd"][b]
     if status == "confirmed":
-        nxt = np.busday_offset(np.datetime64(d[bar]), 1, roll="forward")
-        rec["first_operable_session"] = str(nxt)   # aproximación: no descuenta festivos
+        # Primera sesión operable: calendario real de la bolsa del ticker (sessions.make_next_session, que se pasa
+        # en meta["next_session"]). Sin él, siguiente día laborable marcado como aproximado.
+        fn = meta.get("next_session")
+        if fn is not None:
+            nxt, src = fn(d[bar])
+        else:
+            nxt, src = str(np.busday_offset(np.datetime64(d[bar]), 1, roll="forward")), "approx"
+        rec["first_operable_session"] = nxt
+        rec["first_operable_source"] = src
     return rec
 
 

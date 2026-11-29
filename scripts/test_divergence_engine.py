@@ -284,6 +284,44 @@ def test_min_history_and_groups():
     assert c["n_indicators"] == 3 and c["n_groups"] == 2 and c["groups"] == ["momentum", "volume"]
 
 
+def test_first_operable_session_real_calendar():
+    """Regresión del caso TSLA semanal: confirmada el viernes 4-sep-2026, Labor Day el lunes 7 → martes 8."""
+    from divergence_engine.sessions import make_next_session
+    assert make_next_session("TSLA")("2026-09-04") == ("2026-09-08", "calendar")
+    assert make_next_session("TSLA")("2026-11-25") == ("2026-11-27", "calendar")      # Acción de Gracias
+    assert make_next_session("SHOP.TO")("2026-09-04")[0] == "2026-09-08"               # Labour Day canadiense
+    assert make_next_session("BHP.AX")("2026-01-23")[0] == "2026-01-27"                 # Australia Day (lunes 26)
+    assert make_next_session("III.L")("2026-08-28")[0] == "2026-09-01"                  # Summer bank holiday (lunes 31)
+    assert make_next_session("BTC-USD")("2026-09-04")[0] == "2026-09-05"                # cripto: todos los días
+    nx, src = make_next_session("XXX.ZZ", ["2026-09-04", "2026-09-09"])("2026-09-04")    # sin calendario: los datos
+    assert (nx, src) == ("2026-09-09", "data")
+    # En el motor: la transición confirmada lleva la sesión y su fuente.
+    n = 60
+    close = _path({0: 20, 10: 10, 20: 15, 30: 9, 40: 14, 59: 14}, n)
+    bars = _bars(close, start="2026-07-01")
+    meta = {"ticker": "TSLA", "timeframe": "D", "next_session": make_next_session("TSLA")}
+    tr = batch_transitions(bars, _path({0: 0, 10: -5, 20: 0, 30: -3, 40: 0, 59: 0}, n), "osc", CFG, meta)
+    conf = [r for r in tr if r["status"] == "confirmed"]
+    assert conf and all(r["first_operable_source"] == "calendar" for r in conf)
+    for r in conf:
+        import exchange_calendars as xc
+        assert xc.get_calendar("XNYS").is_session(r["first_operable_session"]), r
+
+
+def test_weekly_mas_no_lookahead_js():
+    """Las medias semanales que se pintan en otras temporalidades solo usan semanas ya cerradas en la fecha de la vela."""
+    import re
+    import subprocess
+    src = (ROOT / "shared" / "technical-explorer.jsx").read_text(encoding="utf-8")
+    fn = re.search(r"function asofMap\([\s\S]*?\n}\n", src).group(0)
+    js = fn + r"""
+      const W = ['2026-09-04', '2026-09-11', '2026-09-18'];   // semanas cerradas (última sesión)
+      const D = ['2026-09-03', '2026-09-04', '2026-09-08', '2026-09-10', '2026-09-11', '2026-09-14'];
+      console.log(JSON.stringify(asofMap(D, W, [1, 2, 3])));"""
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True).stdout.strip()
+    assert out == "[null,1,1,1,2,2]", out
+
+
 # ── Regresión contra Trullás ─────────────────────────────────────────────
 
 def test_regression_trullas():

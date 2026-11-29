@@ -9,7 +9,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass, field
 
-ALGO_VERSION = "div-v1.1"
+ALGO_VERSION = "div-v1.2"
 
 FAMILIES = ("regular_bullish", "hidden_bullish", "regular_bearish", "hidden_bearish")
 BULLISH = ("regular_bullish", "hidden_bullish")

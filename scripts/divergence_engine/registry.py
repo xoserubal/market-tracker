@@ -26,7 +26,8 @@ from pathlib import Path
 SCOPE_KEYS = ("ticker", "timeframe", "indicator", "config_hash")
 # Campos que van en cada línea de transición; el resto (familia, pivotes, intensidad…) es fijo por evento y se
 # escribe una sola vez en `<registro>_events.jsonl`.
-TRANSITION_KEYS = SCOPE_KEYS + ("event_id", "status", "reason", "transition_bar", "first_operable_session")
+TRANSITION_KEYS = SCOPE_KEYS + ("event_id", "status", "reason", "transition_bar", "first_operable_session",
+                                 "first_operable_source")
 
 
 def events_path(path: Path) -> Path:

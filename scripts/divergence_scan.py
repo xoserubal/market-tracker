@@ -35,6 +35,7 @@ from divergence_engine import ALGO_VERSION, EngineConfig, registry  # noqa: E402
 from divergence_engine.bars import BAR_SCHEME, TIMEFRAMES, resample  # noqa: E402
 from divergence_engine.detector import batch_transitions, confluence  # noqa: E402
 from divergence_engine.oscillators import GROUP, MIN_HISTORY, compute  # noqa: E402
+from divergence_engine.sessions import calendar_name, make_next_session  # noqa: E402
 import trullas_lib as tl  # noqa: E402
 
 OUT = Path(os.environ.get("DIVERGENCE_DIR") or ROOT / "private" / "divergence")
@@ -45,7 +46,16 @@ BENCHMARK = "SPY"
 DETAIL_BARS = {"D": 750, "3D": 600, "W": 520, "M": 400}
 RECENT_INVALIDATED_DAYS = 60    # las invalidadas recientes también van al índice (filtro «invalidadas»)
 ACTIVE_BARS = 10                # una confirmada es «vigente» durante 10 velas de su temporalidad si no se invalida
-SOURCE = "yfinance:auto_adjust=False"
+SOURCE = "yfinance:auto_adjust=False"   # cierres ajustados por splits (Yahoo), sin ajuste por dividendos
+# Cuarentena: se calculan pero no cuentan en el Screener y el gráfico avisa. Motivo documentado (no se corrige la
+# fuente automáticamente).
+QUARANTINE = {
+    "FXPO.L": "Yahoo alterna la escala GBX/GBP (saltos de x100 que se revierten, desde 2026-05): precios no fiables",
+}
+SCALE_JUMP = 2.5   # salto de cierre a cierre de x2,5 o más (o 1/2,5) en una sesión: aviso de calidad de datos
+# Política de índices de referencia para la fuerza relativa (resolución 2026-11-28): EE.UU. frente a SPY; fuera de
+# EE.UU., un índice por mercado verificado antes de asignarlo. Ese registro aún no existe, así que N/D.
+RS_POLICY_US = "cotiza en EE.UU. (sin sufijo): SPY"
 
 
 def universe() -> list[str]:
@@ -113,7 +123,24 @@ def collapse(trs: list[dict]) -> dict[str, dict]:
         if r["status"] == "confirmed":
             e["confirmed_date"] = r["transition_bar"]
             e["first_operable_session"] = r.get("first_operable_session")
+            e["first_operable_source"] = r.get("first_operable_source")
     return ev
+
+
+def scale_jumps(daily: pd.DataFrame) -> list[dict]:
+    """Sesiones con un salto de cierre a cierre de x2,5 o más: posible error de escala, split no ajustado o
+    movimiento real extremo. Solo se avisa; los precios no se tocan."""
+    c = daily["close"].astype(float)
+    r = c / c.shift(1)
+    hit = r[(r >= SCALE_JUMP) | (r <= 1 / SCALE_JUMP)]
+    return [{"date": str(i.date()), "ratio": _r(float(v), 4)} for i, v in hit.items()]
+
+
+def rs_reference(tk: str) -> dict:
+    if is_us(tk):
+        return {"benchmark": "SPY", "policy": RS_POLICY_US}
+    return {"benchmark": None, "policy": f"fuera de EE.UU. ({calendar_name(tk) or 'mercado sin calendario'}): "
+                                         "sin índice verificado en el registro de referencias; N/D"}
 
 
 def compact(e: dict, today: pd.Timestamp, refs: int, conf: dict | None) -> dict:
@@ -121,7 +148,8 @@ def compact(e: dict, today: pd.Timestamp, refs: int, conf: dict | None) -> dict:
     return {
         "id": e["event_id"], "tf": e["timeframe"], "ind": e["indicator"], "fam": e["family"],
         "st": e["status"], "a": e["a_date"], "b": e["b_date"], "conf": e.get("confirmed_date"),
-        "op": e.get("first_operable_session"), "eff": e["status_date"], "why": e["reason"],
+        "op": e.get("first_operable_session"), "ops": e.get("first_operable_source"),
+        "eff": e["status_date"], "why": e["reason"], "dq": e.get("dq"),
         "bars": e["bars_between"], "pchg": _r(e["price_change_pct"], 3), "z": _r(e["osc_change_z"], 3),
         "age": int((today - pd.Timestamp(ref_date)).days), "age_bars": e["age_bars"], "vig": e["vigente"],
         "refs": refs,
@@ -132,6 +160,8 @@ def compact(e: dict, today: pd.Timestamp, refs: int, conf: dict | None) -> dict:
 
 def process(tk: str, daily: pd.DataFrame, bench: pd.Series | None, cfg: EngineConfig, today: pd.Timestamp):
     dates_by_tf: dict[str, list[str]] = {}
+    daily_dates = [str(x)[:10] for x in daily.index.values.astype("datetime64[D]")]
+    next_session = make_next_session(tk, daily_dates)
     trs_all, detail, coverage = [], {"ticker": tk, "algo_version": ALGO_VERSION, "config_hash": cfg.config_hash(),
                                      "source": SOURCE, "timeframes": {}}, {}
     for tf in TIMEFRAMES:
@@ -144,7 +174,8 @@ def process(tk: str, daily: pd.DataFrame, bench: pd.Series | None, cfg: EngineCo
             bb = resample(pd.DataFrame({"open": bench, "high": bench, "low": bench, "close": bench,
                                         "volume": 0.0}), tf)["close"]
             b_close = bb
-        meta = {"ticker": tk, "timeframe": tf, "source": SOURCE, "bar_scheme": BAR_SCHEME[tf]}
+        meta = {"ticker": tk, "timeframe": tf, "source": SOURCE, "bar_scheme": BAR_SCHEME[tf],
+                "next_session": next_session}
         dates_by_tf[tf] = [str(x)[:10] for x in bars.index.values.astype("datetime64[D]")]
         oscs, nd = {}, []
         for ind in INDICATORS:
@@ -175,6 +206,13 @@ def process(tk: str, daily: pd.DataFrame, bench: pd.Series | None, cfg: EngineCo
             tfd["sma30"] = [_r(x, 6) for x in c.rolling(30).mean().to_numpy()[sl]]
         detail["timeframes"][tf] = tfd
     ev = collapse(trs_all)
+    # Aviso de calidad de datos: el tramo entre el pivote a y la confirmación (o hoy) contiene un salto de escala.
+    jumps = scale_jumps(daily)
+    jd = [j["date"] for j in jumps]
+    for e in ev.values():
+        end = e.get("confirmed_date") or e["status_date"]
+        lo = bisect.bisect_left(jd, e["a_date"])
+        e["dq"] = "salto_escala" if lo < len(jd) and jd[lo] <= end else None
     # Antigüedad en velas de su temporalidad y vigencia (solo para el índice; el registro no cambia).
     for e in ev.values():
         ds = dates_by_tf[e["timeframe"]]
@@ -222,8 +260,10 @@ def process(tk: str, daily: pd.DataFrame, bench: pd.Series | None, cfg: EngineCo
     summary = {"last": str(d.index[-1].date()), "close": _r(float(last["close"]), 6),
                "d52h": _r((last["close"] / h252 - 1) * 100, 3) if h252 else None,
                "d13l": _r((last["close"] / l65 - 1) * 100, 3) if l65 else None,
-               "cov": coverage, "ev": sorted(idx_events, key=lambda e: e["eff"], reverse=True)}
-    detail["summary"] = {k: summary[k] for k in ("last", "close", "d52h", "d13l", "cov")}
+               "cov": coverage, "rs_ref": rs_reference(tk), "q": QUARANTINE.get(tk),
+               "jumps": [j for j in jumps if j["date"] >= str((today - pd.Timedelta(days=5 * 365)).date())],
+               "ev": sorted(idx_events, key=lambda e: e["eff"], reverse=True)}
+    detail["summary"] = {k: summary[k] for k in ("last", "close", "d52h", "d13l", "cov", "rs_ref", "q", "jumps")}
     return trs_all, detail, summary
 
 
