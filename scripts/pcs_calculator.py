@@ -174,7 +174,9 @@ def fetch_daily_metrics(tickers: list[str]) -> dict[str, dict]:
                     if atr14 > 0 and pd.notna(atr14) and pd.notna(sma20):
                         dist_sma20_atr = round((last_c - sma20) / atr14, 2)
 
-            # RSI14 (standard Wilder, close prices only)
+            # RSI14_PCS_LEGACY: medias SIMPLES de 14 sesiones (RSI de Cutler), NO Wilder.
+            # Difiere del RSI de Wilder del resto del sistema; incidencia abierta en
+            # wiki/INCIDENCIA_RSI14_PCS_LEGACY.md. No cambiar sin decisión aparte.
             rsi_14: float | None = None
             c_s = pd.Series(tc)
             if len(c_s) >= 15:

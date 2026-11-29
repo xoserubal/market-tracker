@@ -77,6 +77,8 @@ def append_jsonl(path: Path, record: dict) -> None:
 
 
 def _rsi14(close):
+    """RSI14_PCS_LEGACY (medias simples, no Wilder): la misma fórmula que pcs_calculator en vivo, a propósito.
+    Ver wiki/INCIDENCIA_RSI14_PCS_LEGACY.md."""
     import pandas as pd
     delta = close.diff()
     gain = delta.clip(lower=0).rolling(RSI_PERIOD).mean()
