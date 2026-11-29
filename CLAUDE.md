@@ -7149,6 +7149,47 @@ carteras, pipeline ni interfaz.
 - **Cribado de `rsi-divergence-detector`** (PyPI, BSD-3): mira al futuro (picos sobre la serie entera, umbral con la
   última barra); solo se aprovecha la idea del emparejamiento.
 
+### Integración en el Screener y gráfico técnico (`div-v1.1`, 2026-11-29)
+
+Resolución del usuario del 2026-11-29 (motor aprobado, integración autorizada). Detalle en
+`scripts/divergence_engine/README.md`.
+
+- **Incidencia `RSI14_PCS_LEGACY`** abierta, sin corregir: `wiki/INCIDENCIA_RSI14_PCS_LEGACY.md`. Solo se corrigieron
+  los comentarios que decían «Wilder».
+- **Copia en conflicto de `trullas_lib.py`:** subconjunto estricto del actual (ninguna línea propia). Se conserva.
+- **Motor v1.1:**
+  - historia mínima por indicador, medida (`MIN_HISTORY`: RSI 85, MACD 120, Koncorde 130, MFI 15). Si no llega,
+    ese indicador queda N/D, sin excluir el activo;
+  - `bar_scheme` en cada evento (`3D-fixed@2000-01-03`, distinto del `3D-trailing` de Koncorde, que no se toca);
+  - confluencia por indicadores y por familias informativas (momentum, volumen, relativa);
+  - registro en dos ficheros (atributos por evento + transiciones con `effective_date`), desde 2026-01-01.
+- **`scripts/divergence_scan.py`** (manual, en local): universo del Portfolio Tracker, Yahoo desde 2000 con
+  `auto_adjust=False`, D/3D/W/M × MACD, RSI, OBV, MFI, Koncorde azul y RS frente a SPY (solo EE.UU.). Escribe en
+  `private/divergence/` (gitignored):
+  - `registry.jsonl` + `registry_events.jsonl`: registro técnico completo;
+  - `index.json`: estado reciente para el Screener, con provisionales vivas, confirmadas vigentes (≤ 10 velas) e
+    invalidadas recientes;
+  - `detail/<T>.json`: el gráfico, bajo demanda.
+  - No está en el pipeline: los datos derivados de Yahoo no se publican sin una decisión aparte.
+- **`server.js`:**
+  - `/api/divergence/index` y `/api/divergence/detail/:ticker` (404 `no_data` en la nube);
+  - referencia sectorial SPDR resuelta en el servidor (`ticker_yahoo_meta`, solo EE.UU.);
+  - `NO_STARTUP_SYNC=1` arranca sin `git pull` ni sincronización de IBKR, para pruebas y capturas.
+- **`screeners.html`:**
+  - screener «Divergencias (motor)» y panel de criterios (tipo, indicador, temporalidad, estado, duración,
+    antigüedad, |z|, confluencia);
+  - «Exigir divergencia» lo combina con cualquier otro screener;
+  - 📈 en cada fila abre el gráfico con el evento resaltado;
+  - botón «Gráfico técnico» en el resumen del ticker.
+- **`shared/technical-explorer.jsx`** (lightweight-charts 4.2.3, Apache-2.0, con atribución):
+  - velas D/3D/W/M, volumen, medias de 10/30 semanas y AVWAP con anclaje manual;
+  - panel de indicador (incluida la RS sectorial) y segmentos sobre precio e indicador por estado y familia;
+  - pivotes y fecha de confirmación;
+  - distancia al máximo de 52 semanas y al mínimo de 13.
+  - No recalcula divergencias.
+- **Pruebas:** `test_divergence_engine.py` 15/15 y `test_divergence_integration.py --http` 14/14.
+- `screener_signal_log.js` omite el screener de divergencias, que tiene su propio registro.
+
 ---
 
 ## Roadmap de mejoras pendientes

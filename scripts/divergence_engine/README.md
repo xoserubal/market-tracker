@@ -1,7 +1,8 @@
-# Divergence Engine V1 (2026-11-29)
+# Divergence Engine V1 (2026-11-29, `div-v1.1`)
 
-Fase 2 de `wiki/RESOLUCION_AUDITORIA_EXTERNO_V1.md`. Contiene el núcleo y las pruebas. Es solo descriptivo: no
-genera recomendaciones, no alimenta ninguna cartera ni el pipeline, y no tiene interfaz (eso es la fase 3).
+Fases 2 y 3 de `wiki/RESOLUCION_AUDITORIA_EXTERNO_V1.md`: núcleo, generador, gráfico (Technical Explorer) y filtros
+del Screener. Es solo descriptivo: no genera recomendaciones ni alimenta ninguna cartera, y no está en el pipeline
+de GitHub (ver «Dónde viven los datos»).
 
 ## Piezas
 
@@ -12,11 +13,17 @@ genera recomendaciones, no alimenta ninguna cartera ni el pipeline, y no tiene i
 | `oscillators.py` | Adaptadores de MACD (línea e histograma), RSI, OBV, MFI, azul de Koncorde y RS frente a un índice |
 | `detector.py` | Emparejamiento, cuatro familias, estados, intensidad, coordenadas y confluencia |
 | `registry.py` | JSONL al que solo se añaden líneas: deduplicación, retiradas por revisión de datos y reproducción del estado |
-| `config.py` | Parámetros y huella; `ALGO_VERSION = div-v1.0` |
+| `config.py` | Parámetros y huella; `ALGO_VERSION = div-v1.1` |
+| `../divergence_scan.py` | Pasada sobre el universo del Portfolio Tracker: registro técnico, índice compacto y detalle por ticker |
+| `../../shared/technical-explorer.jsx` | Gráfico (lightweight-charts) que dibuja los eventos del motor; no recalcula nada |
+| `../../shared/screener-lib.js` | Screener «Divergencias (motor)» y `divMatch` (criterios del panel) |
 
 Uso: `analyze(daily_df, "NVDA", timeframes=("D","3D","W"), indicators=("macd_line","rsi","obv"))` devuelve las
 transiciones; `registry.sync(path, transiciones, ámbito, data_as_of)` las registra.
-Pruebas: `py -3 scripts/test_divergence_engine.py` (13; unos 45 s, con la regresión contra Trullás).
+Pruebas: `py -3 scripts/test_divergence_engine.py` (15; unos 45 s, con la regresión contra Trullás) y
+`py -3 scripts/test_divergence_integration.py --http` (14: generador → índice/detalle → filtros JS → rutas HTTP).
+Generador: `py -3 scripts/divergence_scan.py` (todo el universo) o `--tickers NVDA,JD`; `--no-fetch` reutiliza la
+caché de precios.
 
 ## Método (V1)
 
@@ -80,23 +87,96 @@ Pruebas: `py -3 scripts/test_divergence_engine.py` (13; unos 45 s, con la regres
 
 ## Lo que conviene saber
 
-- **Volumen de eventos** (NVDA, 7,5 años en diario, MACD + RSI + OBV):
-  - 213 divergencias confirmadas, de las que 187 se rompen después;
-  - 703 provisionales invalidadas por un mínimo nuevo: en una caída larga cada mínimo es candidato hasta el día
-    siguiente;
-  - en total, unas 1,6 líneas de registro por ticker y día en D+3D+W.
-- **Calentamiento de 100 barras** por temporalidad (`research/indicator_parity_v1`): el mensual necesita unos 9 años
-  de historia (`period="max"`).
+- **Volumen y coste** (primera pasada real, 2026-11-29: 134 tickers, D/3D/W/M, 6 indicadores, Yahoo desde 2000):
+  - 2,1 millones de transiciones calculadas; 123 730 desde 2026-01-01 entran en el registro técnico. El 45 % son
+    provisionales que un extremo nuevo invalida antes de confirmarse (en una caída larga, cada mínimo es candidato hasta
+    el día siguiente);
+  - tiempos: unos 6 min de cálculo y unos 10 s de descarga; ~2,7 s por ticker. Memoria: unos 2 GB si se acumulan
+    todas las transiciones; ahora solo se acumulan las que se registran;
+  - tamaños:
+    - índice: 1,3 MB;
+    - detalle: 65 MB en total, unos 490 KB por ticker, que se cargan de uno en uno;
+    - registro de la carga inicial (11 meses): 43 MB de transiciones y 36 MB de atributos;
+    - a partir de ahí, del orden de 100 MB al año, según el mercado.
+  - Repetir la pasada con los mismos datos añade 0 líneas (comprobado con los 134 tickers).
+- **Casi todo activo tiene alguna divergencia:** con 6 indicadores, 4 familias y comparación con los 3 pivotes
+  anteriores, 128 de 134 tickers tienen alguna confirmada y vigente si se juntan todas las temporalidades.
+  Lo que discrimina es combinar criterios. Por ejemplo, el 2026-11-29:
+  - solo D: 64;
+  - regulares en D: 33;
+  - regular alcista en D con 2 o más familias informativas: 10;
+  - regular alcista en D/W con 3 familias: 1.
+- **Historia mínima por indicador** (`oscillators.MIN_HISTORY`, medida el 2026-11-29): RSI 85 velas, MFI 15,
+  MACD 120 (histograma 110), azul de Koncorde 130, OBV 2, RS 1. Es la barra a partir de la cual mover el inicio de la
+  serie 300 velas (60 en semanal) cambia el valor menos de 0,5 puntos (o del 1 % de la mediana de |MACD|), percentil
+  99 de los 117 tickers. Antes de esa vela el oscilador es NaN: ese indicador queda N/D en esa temporalidad, sin
+  excluir el activo ni rellenar nada. Con 7 años de datos, el mensual tiene RSI, MFI y OBV pero no MACD ni Koncorde.
 - **Dependencia del inicio de la serie:** MACD y RSI dependen muy poco de dónde empieza la serie; tras 100 barras, la
   diferencia es inferior a 0,15. OBV no depende, porque solo se comparan diferencias. Para un registro continuo
   conviene descargar siempre desde una fecha fija. Si cambia, el registro lo trata como una revisión.
-- **El 3D no es el de `koncorde_data.json`:** ese ancla el último bloque en la última sesión y redibuja su 3D cada
-  día.
+- **Dos 3D distintos, con nombre propio** (campo `bar_scheme` de cada evento):
+  - `3D-fixed@2000-01-03` (este motor): bloques de 3 días hábiles contados desde el lunes 3-ene-2000 con el calendario
+    de días hábiles lunes-viernes, sin festivos (`numpy.busday_count`). Un festivo deja un bloque de 2 sesiones.
+    El bloque se cierra cuando el siguiente día hábil cae en otro bloque. Si la última sesión es la de un bloque
+    incompleto, ese bloque no se usa. Una sesión nueva solo puede completar el bloque en curso: nunca mueve los
+    anteriores (prueba `test_resample_closed_bars_and_anchor`).
+  - `3D-trailing` (`koncorde_calculator._resample_3d`, sin cambios): el último bloque son las 3 últimas sesiones, así
+    que todos los bloques se desplazan una sesión cada día y su pasado se redibuja.
+  - Las lecturas no son comparables vela a vela. En la interfaz figura como «3D (bloques fijos)».
+- **W** = semana lunes-viernes (`W-mon-fri`); **M** = mes natural (`M-calendar`). Se cierran con la misma regla que
+  el 3D.
 - **RSI:** se usa el de Wilder sin redondear, el mismo algoritmo que `calcRSI`. Ni el de `/api/quote` (entero) ni el
   del PCS (medias simples).
-- **Licencias:** no se ha copiado código externo. Cribado de `rsi-divergence-detector` 0.1.0 (PyPI, BSD-3-Clause; los
+- **Las 195 señales de la paridad y las 629 de la regresión** son el mismo criterio de Trullás sobre ventanas
+  distintas. La paridad (`research/indicator_parity_v1`) usa las últimas 756 sesiones (lo que descarga
+  `/api/quote`) menos 100 de calentamiento, es decir, unas 656 por ticker. La regresión usa todo el caché, unas 1 937
+  sesiones por ticker, de 2019 a 2026. Son unas tres veces más sesiones y por eso salen unas tres veces más señales.
+  En ambos casos coinciden todas.
+- **Licencias:** no se ha copiado código externo. El gráfico usa TradingView Lightweight Charts™ 4.2.3 (Apache-2.0),
+  fijada en la URL de unpkg, con el logotipo de atribución en el propio gráfico y el aviso con enlace a
+  https://www.tradingview.com/ al pie. Cribado de `rsi-divergence-detector` 0.1.0 (PyPI, BSD-3-Clause; los
   metadatos dicen también MIT):
   - busca los picos con `scipy.find_peaks` sobre la serie entera y fija el umbral con la volatilidad y el precio de
     la última barra, así que todo el pasado cambia con cada dato nuevo, y no tiene fecha de confirmación;
   - solo se toma la idea de emparejar pivotes de precio y RSI por cercanía en el tiempo y de forma monótona, para la
     segunda modalidad futura.
+
+## Registro técnico, estado reciente y vigencia
+
+- **Registro técnico** (`registry.jsonl` + `registry_events.jsonl`):
+  - todas las transiciones desde `REGISTRY_SINCE` (2026-01-01), sin borrar nunca;
+  - las de la primera carga van con `backfill=True`, las que aparecen después en el pasado con `late=True`, y cada
+    corrección de datos añade una `retracted` con su `effective_date` (la vela de la transición retirada);
+  - el motor calcula siempre desde 2000; el límite solo acota el tamaño. Las provisionales que un extremo nuevo
+    invalida antes de confirmarse también se guardan.
+- **Estado reciente** (`index.json`, lo único que carga el Screener):
+  - provisionales vivas, confirmadas **vigentes** e invalidadas por ruptura del pivote en los últimos 60 días;
+  - vigente = confirmada hace 10 velas o menos de su temporalidad (`ACTIVE_BARS`) y sin invalidar. Es una regla de
+    presentación: en el registro técnico no hay ningún estado «caducada»;
+  - las divergencias con el mismo indicador, familia y pivote b se agrupan en una sola, con el pivote anterior más
+    cercano; `refs` dice cuántos pivotes anteriores dan la misma.
+- **Detalle** (`detail/<TICKER>.json`, se pide al abrir el gráfico):
+  - velas (D 750, 3D 600, W 520, M 400) y series de cada indicador;
+  - eventos con su historia de estados, salvo las provisionales superadas por un extremo nuevo, que solo se cuentan.
+- **Confluencia:** cuántos indicadores muestran la misma familia en el mismo pivote b, y de cuántas familias
+  informativas distintas (`oscillators.GROUP`):
+  - momentum: MACD y RSI;
+  - volumen: OBV, MFI y Koncorde;
+  - relativa: RS.
+
+  Tres indicadores de momentum son una sola familia. Es un recuento, no una probabilidad.
+
+## Dónde viven los datos
+
+- Por defecto en `private/divergence/` (variable `DIVERGENCE_DIR`), fuera de git. Lo sirve solo el servidor local
+  (`/api/divergence/index`, `/api/divergence/detail/:ticker`); en la nube esas rutas devuelven `no_data`.
+- **Motivo:**
+  - el detalle contiene velas y series derivadas de Yahoo Finance, cuyas condiciones son de uso personal;
+  - el índice, fechas de pivote, estados y cambios porcentuales, también es dato derivado;
+  - otros ficheros del proyecto con precios de Yahoo ya se publican en el repositorio, pero no se ha querido ampliar
+    eso sin una decisión explícita.
+- **Referencia sectorial de la fuerza relativa:** la resuelve el servidor al servir el detalle, con
+  los metadatos de Yahoo de la capa de etiquetas (ver `server.js`, `sectorRef`). El motor no puede leer esa capa
+  (regla de aislamiento).
+  - Solo para empresas de EE.UU. con sector de Yahoo; el resto queda en N/D.
+  - La RS sectorial es solo presentación: el motor no busca divergencias con ella.
