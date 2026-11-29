@@ -7120,6 +7120,57 @@ el disco antes de cambiarlo de equipo. En LAWNMOWER el inicio rápido ya está d
 - DESPACHOB se apagó en seco hacia las 06:45 del 23-nov, unos 20 min después de terminar la reconciliación. No hay
   pantalla azul ni volcado de memoria (probable corte de luz o cuelgue de hardware).
 
+## Archivo privado de opciones Alpaca — fase 1 (implementado 2026-11-28)
+
+Auditoría y resoluciones: `wiki/AUDITORIA_APROVECHAMIENTO_EXTERNO_V1.md` (las dos resoluciones del usuario,
+no commiteadas, fijan el orden: 1 archivo de opciones, 2 Divergence Engine, 3 Technical Explorer y Screener,
+4 GEX Alpaca en paralelo, 5 análisis de comportamiento IBKR, 6 Edgartools/Cotdata, 7 diario mínimo,
+8 estructuras, 9 preregistro de tendencias nacientes).
+
+- **Código:** `scripts/options_archive/archive.py` (captura, tick, status, verify, backup), `gex_check.py`
+  (comprobación técnica del motor GEX sobre el archivo) y `test_archive.py` (27 pruebas sin red).
+- **Datos:** en `OPTIONS_ARCHIVE_DIR` (definido en `.env`, fuera del repositorio). El script se niega
+  a escribir dentro de un repositorio git. Parquet zstd por `chains/AAAA/MM/DD/<sesión>/<SUBY>.parquet`,
+  manifiesto en `manifest/` (`runs.jsonl` con ok/failed/missed y calidad, `ticks.jsonl`, `oi_probe.jsonl`).
+  Una fila por contrato: ficha del contrato (OI, fecha del OI, cierre, multiplicador, estilo, raíz) + foto del
+  feed indicativo (bid/ask, último trade, barras, IV, griegas) + precio del subyacente (Alpaca IEX en ETFs,
+  Yahoo en todos) + curva ^VIX9D/^VIX/^VIX3M/^VXN/^RVX del mismo instante. Campos originales.
+- **Tarea programada:** `MicroOptionsArchive` en el equipo local, cada 15 min. Decide por hora de Nueva York y
+  calendario de Alpaca (con medias sesiones):
+  - mañana: se sondea el OI desde las 00:00 ET y se captura al publicarse; si a las 09:00 no se ha
+    publicado, se captura igual (calidad `oi_fresh=false`);
+  - tarde: de 30 a 10 minutos antes del cierre (15:30-15:50; 12:30-12:50 en media sesión);
+  - una ventana vencida sin captura queda como `missed`; no se rellena con otra fecha.
+- **Universo:** SPX, XSP, SPY, QQQ, IWM. El resto (`LATER_TIERS`) se activa con
+  `OPTIONS_ARCHIVE_UNDERLYINGS`.
+- **Coste medido (cadena del 27-nov, capturada el 28):** 77 000 contratos, ~90 peticiones, ~2 min y 9,2 MB
+  por captura → ~18 MB/día y ~4,6 GB/año con dos capturas.
+- **Lo no obvio de la API:**
+  - sin `expiration_date_gte/lte`, el endpoint de contratos solo da ~1 semana;
+  - las fotos se piden por raíz (`/snapshots/SPX` no incluye SPXW);
+  - SPX trae raíces SPX (AM), SPXW y SPXO;
+  - el feed indicativo NO da IV ni griegas en opciones sobre índices (SPX, XSP: 0 %); en ETF falta en el
+    13-27 % (fondo dentro del dinero);
+  - ~25 % de contratos sin OI (strikes nuevos);
+  - `open_interest_date` = sesión a la que corresponde el OI;
+  - indicativo ≠ NBBO.
+- **Derechos (comprobado 2026-11-28):**
+  - T&C de Alpaca: uso personal y no comercial; prohibido copiar o republicar «para publicación o
+    distribución»;
+  - el contrato de datos de mercado (19-oct-2026) prohíbe redistribuir, también derivados que permitan
+    reconstruir los datos, y **pasarlos a herramientas de IA que puedan retenerlos**;
+  - regla: el archivo no alimenta payloads de LLM (Sol, exports a LLM), ni el repo, ni la nube.
+    `test_archive.py` comprueba que nadie más lee `OPTIONS_ARCHIVE_DIR`.
+- **Copia de seguridad:** `archive.py backup`, a `OPTIONS_ARCHIVE_BACKUP_DIR`, con huella verificada.
+  Destino sin elegir todavía.
+- **GEX:** el motor actual (`gex_pilot` + `gex_diy_snapshot.iv_for_days`) corre sobre el archivo sin campos
+  ausentes. La comparación con producción es la fase 4; no se ha interpretado.
+- **Pendiente:**
+  - primeras capturas reales (lunes 30-nov);
+  - medir en `oi_probe.jsonl` a qué hora publica Alpaca el OI;
+  - elegir destino de la copia;
+  - captura de prueba del sábado en un directorio aparte (prescindible).
+
 ## Divergence Engine V1 — núcleo y pruebas (implementado 2026-11-29)
 
 Fase 2 de la resolución. Detalle completo en `scripts/divergence_engine/README.md`. Solo descriptivo: no alimenta
