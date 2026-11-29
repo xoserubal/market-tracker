@@ -7190,6 +7190,46 @@ Resolución del usuario del 2026-11-29 (motor aprobado, integración autorizada)
 - **Pruebas:** `test_divergence_engine.py` 15/15 y `test_divergence_integration.py --http` 14/14.
 - `screener_signal_log.js` omite el screener de divergencias, que tiene su propio registro.
 
+### Revisión visual: integridad, usabilidad y análisis manual (`div-v1.2`, 2026-11-29)
+
+Dos notas de continuación del usuario. Detalle en `scripts/divergence_engine/README.md` (sección v1.2) y
+`wiki/JOURNAL_ANALISIS_MANUAL.md`.
+
+- **P0, integridad:**
+  - primera sesión operable con calendario real (`divergence_engine/sessions.py`, `exchange_calendars`). Arregla el
+    caso TSLA 4-sep → 8-sep (Labor Day); antes era el siguiente día laborable sin festivos;
+  - registro `div-v1.1` (creado ese mismo día) archivado en `private/divergence/superseded/`, sin cambios;
+  - medias semanales sin mirar al futuro (prueba) y alineación precio/indicador comprobada en el navegador;
+  - FXPO.L en cuarentena (`QUARANTINE`);
+  - saltos de escala de x2,5 o más marcados (`jumps`, `dq`) sin tocar precios;
+  - `rs_ref` explícito: SPY en EE.UU. y N/D fuera.
+- **P1, usabilidad:**
+  - etiquetas por dirección;
+  - 4 perfiles rápidos **provisionales** (los «ya aprobados» no aparecen en ningún documento: pedir la lista);
+  - evento concreto y recuento antes → después al exigir divergencia;
+  - divergencias antiguas ocultables;
+  - leyenda con valores;
+  - navegación entre candidatos;
+  - RS de mercado, RS sectorial y AVWAP verificados en el navegador.
+- **Análisis manual: Journal** (`shared/journal-store.js`, `journal-eval.js`, `journal-routes.js`):
+  - SQLite privado `private/journal/journal.sqlite` (`JOURNAL_DB`), con revisiones y evaluaciones que solo se añaden
+    (triggers);
+  - divergencias manuales y variantes con pivotes por clic, guardados como fecha y valor;
+  - eventos automáticos ocultables;
+  - cuaderno por activo con revisiones;
+  - hipótesis congeladas al registrarlas (409 si se intenta cambiar el objetivo) con evaluación determinista:
+    ambigua si objetivo e invalidación caen en la misma vela, no evaluable si hubo split, MFE/MAE;
+  - vista «📓 Hipótesis»;
+  - rutas `/api/journal/*` solo en local.
+- **Pruebas:**
+
+  | Batería | Resultado |
+  |---|---|
+  | `test_divergence_engine.py` | 17/17 |
+  | `test_journal.js` | 24/24 |
+  | `test_divergence_integration.py --http` | 20/20 |
+  | `test_tags_invariance.py` | 22/22 |
+
 ---
 
 ## Roadmap de mejoras pendientes

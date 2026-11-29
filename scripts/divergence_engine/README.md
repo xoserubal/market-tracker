@@ -1,4 +1,4 @@
-# Divergence Engine V1 (2026-11-29, `div-v1.1`)
+# Divergence Engine V1 (2026-11-29, `div-v1.2`)
 
 Fases 2 y 3 de `wiki/RESOLUCION_AUDITORIA_EXTERNO_V1.md`: núcleo, generador, gráfico (Technical Explorer) y filtros
 del Screener. Es solo descriptivo: no genera recomendaciones ni alimenta ninguna cartera, y no está en el pipeline
@@ -13,7 +13,8 @@ de GitHub (ver «Dónde viven los datos»).
 | `oscillators.py` | Adaptadores de MACD (línea e histograma), RSI, OBV, MFI, azul de Koncorde y RS frente a un índice |
 | `detector.py` | Emparejamiento, cuatro familias, estados, intensidad, coordenadas y confluencia |
 | `registry.py` | JSONL al que solo se añaden líneas: deduplicación, retiradas por revisión de datos y reproducción del estado |
-| `config.py` | Parámetros y huella; `ALGO_VERSION = div-v1.1` |
+| `config.py` | Parámetros y huella; `ALGO_VERSION = div-v1.2` |
+| `sessions.py` | Primera sesión operable con el calendario real de cada bolsa (`exchange_calendars`) |
 | `../divergence_scan.py` | Pasada sobre el universo del Portfolio Tracker: registro técnico, índice compacto y detalle por ticker |
 | `../../shared/technical-explorer.jsx` | Gráfico (lightweight-charts) que dibuja los eventos del motor; no recalcula nada |
 | `../../shared/screener-lib.js` | Screener «Divergencias (motor)» y `divMatch` (criterios del panel) |
@@ -180,3 +181,49 @@ caché de precios.
   (regla de aislamiento).
   - Solo para empresas de EE.UU. con sector de Yahoo; el resto queda en N/D.
   - La RS sectorial es solo presentación: el motor no busca divergencias con ella.
+
+## Revisión de integridad y usabilidad (`div-v1.2`, 2026-11-29)
+
+- **Primera sesión operable con calendario real** (`sessions.py`):
+  - origen del fallo: el motor usaba el siguiente día laborable sin festivos. La divergencia semanal de TSLA
+    confirmada el viernes 4-sep-2026 daba el lunes 7, Labor Day; ahora da el martes 8;
+  - fuente:
+    - `calendar`: `exchange_calendars` según el sufijo del ticker (NYSE, TSX, TSX-V, ASX, LSE, Xetra, Euronext…);
+    - `calendar_approx`: bolsas aproximadas, como Fráncfort/Hamburgo con Xetra;
+    - `data`: la siguiente vela real, si no hay calendario;
+    - `approx`: marcada con «*» en la interfaz;
+  - pruebas de regresión: Labor Day, Acción de Gracias, Labour Day canadiense, Australia Day, festivo bancario
+    británico y cripto;
+  - dependencia: `exchange_calendars` (pip, solo local); sin ella cae en `data` o `approx`;
+  - el registro `div-v1.1`, creado ese mismo día con las fechas sin festivos, se conserva intacto en
+    `private/divergence/superseded/`. El registro vigente empieza en `div-v1.2`.
+- **Medias semanales sin mirar al futuro:** en otras temporalidades se pinta, para cada vela, el valor de la última
+  semana ya cerrada en esa fecha (prueba `test_weekly_mas_no_lookahead_js`). Las semanas en curso no existen en los
+  datos (`bars.resample` las descarta).
+- **Alineación precio/indicador:** los dos paneles usan exactamente las mismas velas (huecos explícitos donde el
+  indicador no tiene valor) y se sincronizan por índice lógico. Comprobado en el navegador con zoom, desplazamiento y
+  posiciones al inicio, en medio y al final: mismo rango y misma coordenada x por vela.
+- **Cuarentena:** `QUARANTINE` en `divergence_scan.py`, hoy solo FXPO.L. Se calcula, pero no cuenta en el Screener y
+  el gráfico lo avisa.
+- **Splits y saltos de escala:**
+  - fuente `yfinance auto_adjust=False`: cierres y volúmenes ajustados por splits por Yahoo (comprobado con NVDA
+    10:1, jun-2024) y sin ajuste por dividendos;
+  - cuando Yahoo reajusta el histórico tras un split nuevo, el registro lo trata como revisión de datos;
+  - saltos de x2,5 o más en una sesión: se listan por ticker (`jumps`) y las divergencias que los incluyen llevan ⚠
+    (`dq`);
+  - los precios no se modifican, y en el Screener se pueden excluir.
+- **Fuerza relativa:** cada ticker lleva `rs_ref` con el índice y la política aplicada:
+  - EE.UU. (sin sufijo, incluidos ADR): SPY;
+  - fuera de EE.UU.: N/D, explícito, hasta que exista el registro de índices por mercado acordado;
+  - la RS sectorial (SPDR) solo para empresas de EE.UU. con sector de Yahoo.
+- **Usabilidad:**
+  - **Etiquetas por dirección** en el Screener: alcista (verde), bajista (rojo) o mixta.
+  - **Perfiles rápidos:** cuatro, provisionales; propuestos por mí, pendientes de los perfiles aprobados.
+  - **«Exigir divergencia» en otros screeners:** columna con el evento concreto que cumple (tipo, indicador,
+    temporalidad, antigüedad, confluencia) y recuento antes → después.
+  - **Gráfico:**
+    - la selección conserva el zoom y solo mueve la ventana si el evento queda fuera;
+    - divergencias antiguas ocultas por defecto (casilla «antiguas»);
+    - leyenda con cierre, MA 10/30 semanas, AVWAP e indicador de la vela bajo el cursor;
+    - navegación ◀ ▶ entre candidatos.
+- **Análisis manual (Journal):** ver `wiki/JOURNAL_ANALISIS_MANUAL.md`.
