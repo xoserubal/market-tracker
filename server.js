@@ -148,6 +148,14 @@ app.use(cors());
 // estático — express.static expone toda la raíz del repo, y los XML crudos de
 // Flex llevan el número de cuenta. Solo se accede vía /api/ibkr/* (enmascarado).
 app.use("/private", (req, res) => res.status(404).end());
+// Datos privados del análisis (Journal y Divergence Engine): solo desde este mismo equipo. El servidor escucha en
+// todas las interfaces (acceso desde el móvil por la red local o Tailscale), y estas rutas no tienen contraseña en
+// local. PRIVATE_API_REMOTE=1 las abre a otras interfaces bajo la responsabilidad de quien lo active.
+const isLoopback = a => a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
+app.use(["/api/journal", "/api/divergence"], (req, res, next) => {
+  if (process.env.PRIVATE_API_REMOTE === "1" || isLoopback(req.socket.remoteAddress)) return next();
+  res.status(403).json({ error: "solo_local" });
+});
 app.use(express.static(__dirname));
 
 // ── Indicadores + fetch de Yahoo + assembly de /api/quote ────────────────
@@ -720,6 +728,14 @@ app.get("/api/divergence/detail/:ticker", (req, res) => {
     const d = JSON.parse(fs.readFileSync(f, "utf8"));
     d.sector_ref = sectorRef(t);
     d.market_ref = /[.^=]/.test(t) || t.endsWith("-USD") ? null : "SPY";
+    // Empresa no estadounidense cotizada en EE.UU. (ADR u otra): SPY es la referencia del mercado de cotización, una
+    // aproximación para su economía.
+    try {
+      const m = (JSON.parse(fs.readFileSync(path.join(__dirname, "docs", "data", "ticker_yahoo_meta.json"), "utf8")).tickers || {})[t];
+      if (d.market_ref && m && m.country && m.country !== "United States") {
+        d.rs_note = `empresa de ${m.country} cotizada en EE.UU.: RS frente a SPY, aproximada`;
+      }
+    } catch { /* sin metadatos: sin nota */ }
     res.json(d);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

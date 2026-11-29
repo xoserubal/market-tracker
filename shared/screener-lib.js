@@ -524,7 +524,7 @@ const SCREENERS = [
           'Fuente: el índice del motor (/api/divergence/index), regenerado al ejecutar scripts/divergence_scan.py.',
           'Por defecto, solo divergencias confirmadas y vigentes (confirmadas hace como mucho 10 velas de su temporalidad y sin invalidar). Las provisionales y las invalidadas recientes se activan en el panel.',
           'Intensidad = cambio del oscilador entre los dos pivotes, dividido por su desviación típica en las 252 velas previas. Es descriptiva: no es una probabilidad de éxito.',
-          'Confluencia = cuántos indicadores (y de cuántas familias informativas: momentum, volumen, relativa) muestran la misma divergencia en el mismo pivote. Es un recuento, no una probabilidad.',
+          'Confluencia = cuántos indicadores (y de cuántas familias informativas: momentum, volumen, relativa) muestran una divergencia de la misma familia, en la misma temporalidad y con el mismo pivote B. El pivote A puede ser distinto en cada indicador: no es el mismo segmento A-B. Es un recuento, no una probabilidad.',
           'El 3D es de bloques fijos de 3 días hábiles (no es el 3D de Koncorde).',
         ],
         statuses: {
@@ -545,7 +545,7 @@ const SCREENERS = [
           { header: '|z|',    get: (q, r) => r.detail.best && r.detail.best.z, format: v => v == null ? '—' : Math.abs(v).toFixed(2),
             tooltip: 'Intensidad descriptiva: cambio del oscilador entre pivotes en desviaciones típicas. No es una probabilidad.' },
           { header: 'Conf.',  get: (q, r) => r.detail.best, format: v => v ? `${v.cn} ind · ${v.cg} fam` : '—',
-            tooltip: 'Confluencia: indicadores y familias informativas distintas con la misma divergencia en el mismo pivote.' },
+            tooltip: 'Confluencia: indicadores (y familias informativas) con una divergencia de la misma familia y el mismo pivote B; el pivote A puede variar.' },
         ],
         evaluate: evalDivergenceMatch,
       },
@@ -576,13 +576,14 @@ const DIV_DEFAULT_PARAMS = {
   includeDq: true,              // eventos con aviso de calidad de datos (salto de escala en el tramo)
 };
 
-// Perfiles rápidos de exploración. PROVISIONALES: propuestos el 2026-11-29 a partir de los recuentos reales
-// (ver scripts/divergence_engine/README.md); pendientes de sustituir por los perfiles aprobados por el usuario.
+// Perfiles rápidos de exploración, aprobados por el usuario el 2026-11-29. Son descriptivos: no son configuraciones
+// optimizadas ni estrategias validadas. Condiciones comunes: confirmadas vigentes, procedencia automática, sin
+// intensidad ni duración mínimas, cualquier indicador y sin activos en cuarentena (los parámetros por defecto).
 const DIV_PROFILES = [
-  { id: 'rev_alcista', label: 'Giro alcista confirmado (D)', params: { families: ['regular_bullish'], timeframes: ['D'], cgMin: 2 } },
-  { id: 'rev_bajista', label: 'Agotamiento bajista (D/W)', params: { families: ['regular_bearish'], timeframes: ['D', 'W'], cgMin: 2 } },
-  { id: 'continuacion', label: 'Continuación alcista (W)', params: { families: ['hidden_bullish'], timeframes: ['W'], cgMin: 2 } },
-  { id: 'temprano', label: 'Provisionales con confluencia (D/3D)', params: { state: 'provisionales', timeframes: ['D', '3D'], cnMin: 3, cgMin: 2 } },
+  { id: 'suelos', label: 'Suelos y acumulación', params: { families: ['regular_bullish'], timeframes: ['W', 'M'], ageMaxBars: 6, cgMin: 2 } },
+  { id: 'naciente', label: 'Tendencia naciente', params: { families: ['regular_bullish', 'hidden_bullish'], timeframes: ['D', 'W'], ageMaxBars: 5, cgMin: 1 } },
+  { id: 'techos', label: 'Deterioro y techos', params: { families: ['regular_bearish'], timeframes: ['D', 'W'], ageMaxBars: 5, cgMin: 2 } },
+  { id: 'libre', label: 'Exploración libre', params: { ageMaxBars: 10, cgMin: 1 } },
 ];
 
 function divLabel(e) {

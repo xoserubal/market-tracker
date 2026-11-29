@@ -384,7 +384,7 @@ function TechnicalExplorer({ ticker, initial, onClose, nav }) {
               Última vela {S.last} · cierre <b>{S.close}</b>
               {' · '}a {S.d52h != null ? `${S.d52h.toFixed(1)} %` : 'N/D'} del máximo de 52 sem.
               {' · '}{S.d13l != null ? `+${S.d13l.toFixed(1)} %` : 'N/D'} sobre el mínimo de 13 sem.
-              {S.rs_ref && <span title={S.rs_ref.policy}> · RS: {S.rs_ref.benchmark || 'N/D'}</span>}
+              {S.rs_ref && <span title={S.rs_ref.policy + (detail.rs_note ? ' · ' + detail.rs_note : '')}> · RS: {S.rs_ref.benchmark || 'N/D'}{detail.rs_note ? ' (aprox.)' : ''}{!detail.sector_ref ? ' · RS sectorial N/D' : ''}</span>}
             </div>}
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -432,7 +432,7 @@ function TechnicalExplorer({ ticker, initial, onClose, nav }) {
             Haz clic en la vela del <b>{pickLabel[pick]}</b> ({pick.startsWith('price') ? 'gráfico de precio' : 'panel del indicador'}). Esc para cancelar.</div>}
           {msg && <div style={{ fontSize: 11, color: '#b45309', marginBottom: 4 }}>{msg}</div>}
           {tf === '3D' && <div style={{ fontSize: 10, color: '#667085', marginBottom: 4 }}>
-            3D de bloques fijos de 3 días hábiles anclados al 3-ene-2000 (no es el 3D de Koncorde, que se recalcula cada día).</div>}
+            3D de bloques fijos de 3 días laborables (lunes-viernes) anclados al 3-ene-2000: con festivos, un bloque puede tener menos de 3 sesiones. No es el 3D de Koncorde, que se recalcula cada día.</div>}
           {nd.length > 0 && <div style={{ fontSize: 10, color: '#98a2b3', marginBottom: 4 }}>
             N/D en {tf} por historia insuficiente o sin referencia: {nd.map(k => EX_IND[k] || k).join(', ')}.</div>}
           {ind === 'rs_sector' && <div style={{ fontSize: 10, color: '#667085', marginBottom: 4 }}>
@@ -455,7 +455,7 @@ function TechnicalExplorer({ ticker, initial, onClose, nav }) {
           {tab === 'eventos' && <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>
               {['Familia', 'Estado', 'Pivote a', 'Pivote b', 'Confirmación', '1ª sesión', 'Duración', 'Antig.', '|z|', 'Δ precio', 'Confluencia', ''].map(h =>
-                <th key={h} style={th}>{h}</th>)}
+                <th key={h} style={th} title={h === 'Confluencia' ? 'Indicadores con una divergencia de la misma familia y el mismo pivote B (el pivote A puede variar)' : undefined}>{h}</th>)}
             </tr></thead>
             <tbody>
               {rows.length === 0 && <tr><td colSpan={12} style={{ ...td, color: '#98a2b3' }}>Sin divergencias con estos filtros en las velas mostradas.</td></tr>}
@@ -645,7 +645,7 @@ function HypothesisPanel({ ticker, items, reload, tf, ind, sel, detail, tfd, osc
       initial_price: S.close, initial_price_date: S.last,
       condition: f.type === 'quantitative' ? cond : null,
       invalidation_level: f.type === 'quantitative' && f.condType !== 'target_before_invalidation' ? num(f.invalidation) : null,
-      evaluation_rule: f.type === 'quantitative' ? 'journal-eval-v1: desde la sesión siguiente a la formulación, hasta la fecha límite; ambigua si objetivo e invalidación coinciden en la misma vela' : 'evaluación manual',
+      evaluation_rule: f.type === 'quantitative' ? 'journal-eval-v2: velas cerradas desde la sesión siguiente a la formulación (zona de la bolsa) hasta la fecha límite; ambigua si objetivo e invalidación coinciden en la misma vela; incumplida solo con datos hasta la fecha límite' : 'evaluación manual',
       refs: sel ? [{ type: 'auto_event', id: sel.event_id }] : [],
       chart_ref: { tf, indicator: ind, algo_version: detail.algo_version, config_hash: detail.config_hash, source: detail.source,
                    data_as_of: S.last, snapshot: { t: tfd.t.slice(k), c: tfd.c.slice(k), osc: oscVals ? oscVals.slice(k) : null } },
@@ -734,9 +734,13 @@ function HypothesesOverview({ onClose, onOpen }) {
   const [data, setData] = React.useState(null);
   const [err, setErr] = React.useState(null);
   const [filter, setFilter] = React.useState('todas');
+  // Última revisión de esta vista: preferencia de la interfaz, no un dato del Journal.
+  const [lastReview, setLastReview] = React.useState(() => localStorage.getItem('hyp_last_review') || '');
   React.useEffect(() => { api('/api/journal/hypotheses').then(setData).catch(e => setErr(e.message)); }, []);
+  const changed = h => h.status_changed_at && h.status_changed_at > lastReview;
+  const markReviewed = () => { const now = new Date().toISOString(); localStorage.setItem('hyp_last_review', now); setLastReview(now); };
   const td = { padding: '3px 6px', fontSize: 10.5, borderBottom: '1px solid #f2f4f7' };
-  const list = data ? data.hypotheses.filter(h => filter === 'todas' || h.status === filter) : [];
+  const list = data ? data.hypotheses.filter(h => filter === 'todas' || (filter === 'cambiadas' ? changed(h) : h.status === filter)) : [];
   const byAsset = {};
   (data ? data.hypotheses : []).forEach(h => { (byAsset[h.asset] = byAsset[h.asset] || {})[h.status] = ((byAsset[h.asset] || {})[h.status] || 0) + 1; });
   return (
@@ -749,9 +753,12 @@ function HypothesesOverview({ onClose, onOpen }) {
         {err && <div className="gap-note">No disponible: {err}</div>}
         {data && <>
           <div style={{ display: 'flex', gap: 6, margin: '8px 0', flexWrap: 'wrap' }}>
-            {['todas', ...Object.keys(HYP_STATUS)].map(s => <button key={s} onClick={() => setFilter(s)}
+            {['todas', 'cambiadas', ...Object.keys(HYP_STATUS)].map(s => <button key={s} onClick={() => setFilter(s)}
               style={{ fontSize: 10, padding: '2px 8px', borderRadius: 12, border: '1px solid #d0d5dd', background: filter === s ? '#1a6baa' : '#fff', color: filter === s ? '#fff' : '#344054', cursor: 'pointer' }}>
-              {s === 'todas' ? `Todas (${data.hypotheses.length})` : `${HYP_STATUS[s][0]} (${data.counts[s] || 0})`}</button>)}
+              {s === 'todas' ? `Todas (${data.hypotheses.length})` : s === 'cambiadas' ? `Cambiaron de estado desde tu última revisión (${data.hypotheses.filter(changed).length})`
+                : `${HYP_STATUS[s][0]} (${data.counts[s] || 0})`}</button>)}
+            <button onClick={markReviewed} style={{ fontSize: 10, padding: '2px 8px', borderRadius: 12, border: '1px solid #98a2b3', background: '#fff', cursor: 'pointer' }}
+              title={lastReview ? 'Última revisión: ' + lastReview.slice(0, 16).replace('T', ' ') : 'Sin revisiones todavía'}>Marcar como revisadas</button>
           </div>
           <div style={{ fontSize: 10.5, color: '#475467', marginBottom: 6 }}>Por activo: {Object.entries(byAsset).map(([a, c]) =>
             `${a}: ${Object.entries(c).map(([s, n]) => `${n} ${HYP_STATUS[s] ? HYP_STATUS[s][0].toLowerCase() : s}`).join(', ')}`).join(' · ') || '—'}</div>
@@ -762,7 +769,8 @@ function HypothesesOverview({ onClose, onOpen }) {
                   <td style={td}><button className="tk-link" onClick={() => onOpen(h.asset)}>{h.asset}</button></td>
                   <td style={td}>{h.created_at.slice(0, 10)}{h.mode === 'retrospective' ? ' (retro.)' : ''}</td>
                   <td style={td}>{h.payload.description}</td>
-                  <td style={td}><span style={{ background: st[2], color: st[1], padding: '1px 6px', borderRadius: 4, fontWeight: 700 }}>{st[0]}</span></td>
+                  <td style={td}><span style={{ background: st[2], color: st[1], padding: '1px 6px', borderRadius: 4, fontWeight: 700 }}>{st[0]}</span>
+                    {changed(h) && <span style={{ color: '#b45309', marginLeft: 4 }} title={`Antes: ${h.prev_status} · cambió el ${h.status_changed_at.slice(0, 10)}`}>● nuevo</span>}</td>
                   <td style={td}>{d.resolved_at ? `${d.days_to_resolution} días` : `límite ${h.payload.deadline}`}</td>
                   <td style={td}>{d.mfe_pct != null ? `+${d.mfe_pct} / ${d.mae_pct} %` : '—'}</td>
                 </tr>); })}

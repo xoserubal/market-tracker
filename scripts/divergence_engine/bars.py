@@ -1,13 +1,15 @@
 """Velas D, 3D, W y M a partir de velas diarias ya cerradas.
 
 Contrato de entrada: DataFrame con índice de fechas (sesiones) y columnas open/high/low/close/volume, precios
-**ajustados** por splits y dividendos y **sin la vela del día en curso** si la sesión no ha terminado.
+**ajustados por splits** (Yahoo con `auto_adjust=False`: sin ajuste por dividendos) y **sin la vela del día en
+curso** si la sesión no ha terminado.
 
-- **3D:** bloques de 3 días hábiles anclados a una fecha fija (2000-01-03). Así un dato nuevo nunca cambia los
-  bloques anteriores. Es a propósito distinto de `koncorde_calculator._resample_3d`, que ancla el último bloque
-  en la última sesión y por eso redibuja todo su 3D cada día. Un festivo deja un bloque de 2 sesiones.
+- **3D:** bloques de 3 días laborables (lunes a viernes, sin calendario de festivos) anclados a una fecha fija
+  (2000-01-03). Así un dato nuevo nunca cambia los bloques anteriores. Es a propósito distinto de
+  `koncorde_calculator._resample_3d`, que ancla el último bloque en la última sesión y por eso redibuja todo su 3D
+  cada día. No siempre contienen tres sesiones bursátiles: un festivo deja un bloque de 2 (o 1).
 - **W:** semana de lunes a viernes. **M:** mes natural.
-- **Vela abierta:** la última vela agregada se descarta si el siguiente día hábil (sin contar festivos) cae en
+- **Vela abierta:** la última vela agregada se descarta si el siguiente día laborable (sin contar festivos) cae en
   la misma vela. Una semana que acaba en jueves por festivo se publica cuando llega la semana siguiente.
 """
 from __future__ import annotations

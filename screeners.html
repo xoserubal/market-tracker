@@ -431,9 +431,10 @@ function TickerSummaryModal({ ticker, q, item, section, prevRow, onClose, onOpen
 function DivergencePanel({ divIndex, params, setParams, requireDiv, setRequireDiv, isDivScreener }) {
   const set = (k, v) => setParams(p => ({ ...p, [k]: v }));
   const toggleIn = (k, v) => setParams(p => ({ ...p, [k]: p[k].includes(v) ? p[k].filter(x => x !== v) : [...p[k], v] }));
-  const num = (k) => (
-    <input type="number" value={params[k] == null ? '' : params[k]} style={{ width: 52, fontSize: 10.5 }}
-           onChange={e => set(k, e.target.value === '' ? null : Number(e.target.value))} />);
+  // `max`: no ofrecer valores que aparenten filtrar datos que el índice no contiene (se recortan al máximo).
+  const num = (k, max) => (
+    <input type="number" min={0} max={max} value={params[k] == null ? '' : params[k]} style={{ width: 52, fontSize: 10.5 }}
+           onChange={e => set(k, e.target.value === '' ? null : (max != null ? Math.min(Number(e.target.value), max) : Number(e.target.value)))} />);
   const chip = (k, v, label) => {
     const on = params[k].includes(v);
     return <button key={v} onClick={() => toggleIn(k, v)} style={{ fontSize: 10, padding: '2px 8px', borderRadius: 12, cursor: 'pointer',
@@ -456,7 +457,7 @@ function DivergencePanel({ divIndex, params, setParams, requireDiv, setRequireDi
       </div>
       {(requireDiv || isDivScreener) && (<>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
-          <span style={lbl} title="Perfiles provisionales: pendientes de sustituir por los perfiles aprobados">Perfiles rápidos*</span>
+          <span style={lbl} title="Perfiles descriptivos aprobados: no son configuraciones optimizadas ni estrategias validadas">Perfiles rápidos</span>
           {DIV_PROFILES.map(pr => <button key={pr.id} onClick={() => setParams({ ...DIV_DEFAULT_PARAMS, ...pr.params })}
             style={{ fontSize: 10, padding: '2px 8px', borderRadius: 12, cursor: 'pointer', border: '1px solid #7c3aed', background: '#faf5ff', color: '#5b21b6' }}>{pr.label}</button>)}
           <span style={{ ...lbl, marginLeft: 8 }}>Procedencia</span>
@@ -477,14 +478,15 @@ function DivergencePanel({ divIndex, params, setParams, requireDiv, setRequireDi
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
           <span><span style={lbl}>Duración (velas)</span>{num('barsMin')} – {num('barsMax')}</span>
-          <span><span style={lbl}>Antigüedad máx. (velas)</span>{num('ageMaxBars')}</span>
+          <span title={`El índice solo contiene confirmadas de ${divIndex.active_bars} velas o menos e invalidadas de los últimos 60 días; las más antiguas están en el gráfico de cada activo`}>
+            <span style={lbl}>Antigüedad máx. (velas)</span>{num('ageMaxBars', divIndex.active_bars)}</span>
           <span><span style={lbl}>|z| mín.</span>{num('zMin')}</span>
           <span><span style={lbl}>Confluencia mín.</span>{num('cnMin')} ind. · {num('cgMin')} fam.</span>
           <button onClick={() => setParams(DIV_DEFAULT_PARAMS)} style={{ fontSize: 10, background: '#98a2b3' }}>Restablecer</button>
         </div>
         <div style={{ marginTop: 6, color: '#98a2b3' }}>
-          *Perfiles propuestos, no aprobados todavía. Las manuales no tienen estado del motor y no filtran por él. Activos en cuarentena (datos no fiables) no cuentan. Sin selección en un grupo = todos. Vigente = confirmada hace ≤{divIndex.active_bars} velas y sin invalidar. |z| y confluencia son descriptivas, no probabilidades.
-          Confluencia: indicadores con la misma divergencia en el mismo pivote, y de cuántas familias informativas (momentum: MACD, RSI · volumen: OBV, MFI, Koncorde · relativa: RS).
+          Perfiles descriptivos, no estrategias validadas. Antigüedad: como mucho {divIndex.active_bars} velas, porque el índice no guarda confirmadas más antiguas (están en el gráfico de cada activo). Las manuales no tienen estado del motor y no filtran por él. Activos en cuarentena (datos no fiables) no cuentan. Sin selección en un grupo = todos. Vigente = confirmada hace ≤{divIndex.active_bars} velas y sin invalidar. |z| y confluencia son descriptivas, no probabilidades.
+          Confluencia: indicadores con una divergencia de la misma familia y el mismo pivote B (el pivote A puede variar), y de cuántas familias informativas (momentum: MACD, RSI · volumen: OBV, MFI, Koncorde · relativa: RS).
         </div>
       </>)}
     </div>
