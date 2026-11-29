@@ -7230,6 +7230,54 @@ Dos notas de continuación del usuario. Detalle en `scripts/divergence_engine/RE
   | `test_divergence_integration.py --http` | 20/20 |
   | `test_tags_invariance.py` | 22/22 |
 
+### Cierre de la V1.2 (resolución del usuario del 2026-11-29)
+
+**V1.2 CERRADA.**
+- **Pospuesto:** arrastre de pivotes, varios paneles, dibujos libres, estadísticas de manual frente a automático,
+  nuevos métodos de divergencia y Decision Journal completo.
+- **Siguiente:** archivo de opciones (lunes) → GEX con Alpaca → Investment Behavior Analytics →
+  EdgarTools/Cotdata → Decision Journal sobre el mismo SQLite → estructuras gráficas.
+- **Sin** backtests ni auditorías generales.
+
+- **Perfiles rápidos definitivos** (descriptivos):
+
+  | Perfil | Familia | Temporalidad | Antigüedad máx. | Familias inform. mín. |
+  |---|---|---|---|---|
+  | Suelos y acumulación | regular alcista | W/M | 6 velas | 2 |
+  | Tendencia naciente | regular u oculta alcista | D/W | 5 velas | 1 |
+  | Deterioro y techos | regular bajista | D/W | 5 velas | 2 |
+  | Exploración libre | todas | todas | 10 velas | 1 |
+
+  Todos: confirmadas vigentes, solo automáticas y sin cuarentena.
+- **Confluencia** = misma familia, misma temporalidad y mismo **pivote B** (el A puede variar). No es el mismo
+  segmento A-B.
+- **Filtro de antigüedad del Screener:** recortado a 10 velas, porque el índice no guarda confirmadas más antiguas.
+- **|z|:** usa hasta 252 velas hasta b; con menos de 20 valores, N/D.
+- **RS:** las ADR frente a SPY se marcan como aproximadas (`rs_note` del servidor).
+- **Hipótesis** (`journal-eval-v2`):
+  - solo velas cerradas (la de hoy, únicamente si la sesión ya cerró);
+  - fecha de formulación en la zona de la bolsa;
+  - «incumplida» solo con datos hasta la fecha límite y sin huecos;
+  - discrepancia >25 % = «posible revisión de escala», sin afirmar split;
+  - MFE/MAE hasta la resolución (`excursion_until`);
+  - aviso de «cambió de estado desde la última revisión».
+- **Tarea Windows «MicroJournalDaily»** (23:45, `scripts/journal_daily.js --scan`, sin LLM):
+  - escaneo del motor, evaluación de hipótesis y copia verificada del SQLite;
+  - copias en `JOURNAL_BACKUP_DIR` (por defecto `D:/backup market tracker/journal_backups`), con rotación de 14
+    diarias más 12 mensuales;
+  - restauración probada desde la exportación y desde una copia.
+- **Acceso:** `/api/journal` y `/api/divergence` solo desde el propio equipo (403 desde la red local, comprobado);
+  `PRIVATE_API_REMOTE=1` las abre.
+- La hipótesis NVDA 1000/1 de las capturas era de una base temporal; el Journal real estaba vacío.
+- **Pruebas:**
+
+  | Batería | Resultado |
+  |---|---|
+  | Motor | 17 |
+  | Journal | 35 |
+  | Integración | 22 |
+  | Aislamiento de etiquetas | 22 |
+
 ---
 
 ## Roadmap de mejoras pendientes

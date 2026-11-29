@@ -21,8 +21,9 @@ de GitHub (ver «Dónde viven los datos»).
 
 Uso: `analyze(daily_df, "NVDA", timeframes=("D","3D","W"), indicators=("macd_line","rsi","obv"))` devuelve las
 transiciones; `registry.sync(path, transiciones, ámbito, data_as_of)` las registra.
-Pruebas: `py -3 scripts/test_divergence_engine.py` (15; unos 45 s, con la regresión contra Trullás) y
-`py -3 scripts/test_divergence_integration.py --http` (14: generador → índice/detalle → filtros JS → rutas HTTP).
+Pruebas: `py -3 scripts/test_divergence_engine.py` (17; unos 45 s, con la regresión contra Trullás),
+`py -3 scripts/test_divergence_integration.py --http` (22: generador → índice/detalle → filtros JS → rutas HTTP,
+Journal y acceso solo local) y `node scripts/test_journal.js` (35).
 Generador: `py -3 scripts/divergence_scan.py` (todo el universo) o `--tickers NVDA,JD`; `--no-fetch` reutiliza la
 caché de precios.
 
@@ -50,15 +51,22 @@ caché de precios.
   - invalidado: `pivot_superseded` si b se rompe antes de confirmarse, o `pivot_broken` si después un cierre
     rompe su precio.
   - Cada transición se registra con la barra en que ocurre.
-- **Intensidad (descriptiva):** barras entre pivotes, cambio de precio en %, cambio del oscilador y ese cambio
-  dividido entre la desviación del oscilador en las 252 barras previas a b.
-- **Confluencia:** cuántos indicadores muestran la misma familia en el mismo par de pivotes. Es un recuento, no una
-  probabilidad.
+- **Intensidad (descriptiva):**
+  - barras entre pivotes, cambio de precio en % y cambio del oscilador;
+  - |z| = ese cambio dividido entre la desviación típica del oscilador en las velas hasta b (como mucho 252, b
+    incluida, y solo las que tienen valor);
+  - con menos de 252 se usa la historia disponible; con menos de 20 valores, |z| queda vacío (N/D).
+- **Confluencia:** cuántos indicadores muestran una divergencia de la misma familia, en la misma temporalidad y con
+  el **mismo pivote B**.
+  - El pivote A puede ser distinto en cada indicador, así que no es coincidencia del mismo segmento A-B.
+  - El estado (provisional, confirmada, invalidada, vigente) depende solo del pivote B del precio, igual para todos
+    los indicadores, así que el índice y el gráfico dan la misma cifra.
+  - Es un recuento, no una probabilidad.
 - **Registro:**
   - campos: identificador estable del evento (algoritmo, huella de la configuración, ticker, temporalidad,
     indicador, familia y fechas de los pivotes), fechas, precios y valores del oscilador de los dos pivotes
-    (las coordenadas del gráfico), barra de la transición, primera sesión operable (siguiente día hábil, sin
-    descontar festivos), fuente, versión y configuración;
+    (las coordenadas del gráfico), barra de la transición, primera sesión operable (calendario real de la bolsa;
+    ver `sessions.py`) y su fuente, fuente de datos, versión y configuración;
   - al registrar se añaden `recorded_at` y `data_as_of`.
   - Una revisión de los datos no reescribe nada: añade `retracted`, y los eventos nuevos en el pasado van con
     `late`.
@@ -116,9 +124,9 @@ caché de precios.
   diferencia es inferior a 0,15. OBV no depende, porque solo se comparan diferencias. Para un registro continuo
   conviene descargar siempre desde una fecha fija. Si cambia, el registro lo trata como una revisión.
 - **Dos 3D distintos, con nombre propio** (campo `bar_scheme` de cada evento):
-  - `3D-fixed@2000-01-03` (este motor): bloques de 3 días hábiles contados desde el lunes 3-ene-2000 con el calendario
-    de días hábiles lunes-viernes, sin festivos (`numpy.busday_count`). Un festivo deja un bloque de 2 sesiones.
-    El bloque se cierra cuando el siguiente día hábil cae en otro bloque. Si la última sesión es la de un bloque
+  - `3D-fixed@2000-01-03` (este motor): bloques de 3 días laborables (lunes a viernes) contados desde el lunes
+    3-ene-2000 (`numpy.busday_count`), sin calendario de festivos. No siempre contienen tres sesiones bursátiles: un
+    festivo deja un bloque de 2 (o 1). El bloque se cierra cuando el siguiente día laborable cae en otro bloque. Si la última sesión es la de un bloque
     incompleto, ese bloque no se usa. Una sesión nueva solo puede completar el bloque en curso: nunca mueve los
     anteriores (prueba `test_resample_closed_bars_and_anchor`).
   - `3D-trailing` (`koncorde_calculator._resample_3d`, sin cambios): el último bloque son las 3 últimas sesiones, así
@@ -159,7 +167,7 @@ caché de precios.
 - **Detalle** (`detail/<TICKER>.json`, se pide al abrir el gráfico):
   - velas (D 750, 3D 600, W 520, M 400) y series de cada indicador;
   - eventos con su historia de estados, salvo las provisionales superadas por un extremo nuevo, que solo se cuentan.
-- **Confluencia:** cuántos indicadores muestran la misma familia en el mismo pivote b, y de cuántas familias
+- **Confluencia:** cuántos indicadores muestran la misma familia con el mismo pivote B (el A puede variar), y de cuántas familias
   informativas distintas (`oscillators.GROUP`):
   - momentum: MACD y RSI;
   - volumen: OBV, MFI y Koncorde;
@@ -169,7 +177,8 @@ caché de precios.
 
 ## Dónde viven los datos
 
-- Por defecto en `private/divergence/` (variable `DIVERGENCE_DIR`), fuera de git. Lo sirve solo el servidor local
+- Por defecto en `private/divergence/` (variable `DIVERGENCE_DIR`), fuera de git. Lo sirve solo el servidor local, y
+  solo a peticiones del propio equipo (loopback; `PRIVATE_API_REMOTE=1` lo abriría a la red bajo tu responsabilidad)
   (`/api/divergence/index`, `/api/divergence/detail/:ticker`); en la nube esas rutas devuelven `no_data`.
 - **Motivo:**
   - el detalle contiene velas y series derivadas de Yahoo Finance, cuyas condiciones son de uso personal;
@@ -213,12 +222,27 @@ caché de precios.
     (`dq`);
   - los precios no se modifican, y en el Screener se pueden excluir.
 - **Fuerza relativa:** cada ticker lleva `rs_ref` con el índice y la política aplicada:
-  - EE.UU. (sin sufijo, incluidos ADR): SPY;
+  - EE.UU. (sin sufijo): SPY. Si es una empresa de otro país cotizada en EE.UU. (ADR u otra), el gráfico la
+    marca como aproximada (`rs_note`, que añade el servidor);
   - fuera de EE.UU.: N/D, explícito, hasta que exista el registro de índices por mercado acordado;
   - la RS sectorial (SPDR) solo para empresas de EE.UU. con sector de Yahoo.
 - **Usabilidad:**
   - **Etiquetas por dirección** en el Screener: alcista (verde), bajista (rojo) o mixta.
-  - **Perfiles rápidos:** cuatro, provisionales; propuestos por mí, pendientes de los perfiles aprobados.
+  - **Perfiles rápidos (aprobados 2026-11-29, descriptivos, no estrategias validadas):**
+
+    | Perfil | Familia | Temporalidad | Antigüedad máx. | Familias inform. mín. |
+    |---|---|---|---|---|
+    | Suelos y acumulación | regular alcista | W, M | 6 velas | 2 |
+    | Tendencia naciente | regular u oculta alcista | D, W | 5 velas | 1 |
+    | Deterioro y techos | regular bajista | D, W | 5 velas | 2 |
+    | Exploración libre | todas | todas | 10 velas (editable) | 1 |
+
+    Todos parten de: confirmadas vigentes, procedencia automática, sin |z| ni duración mínimas, cualquier
+    indicador y sin cuarentena.
+  - **Antigüedad en el Screener:** el índice solo guarda confirmadas de 10 velas o menos (`ACTIVE_BARS`),
+    provisionales vivas e invalidadas de los últimos 60 días. Por eso el filtro de antigüedad se recorta a 10: un
+    valor mayor parecería recuperar eventos que no están. Las más antiguas se consultan en el gráfico de cada activo
+    (casilla «antiguas»).
   - **«Exigir divergencia» en otros screeners:** columna con el evento concreto que cumple (tipo, indicador,
     temporalidad, antigüedad, confluencia) y recuento antes → después.
   - **Gráfico:**
