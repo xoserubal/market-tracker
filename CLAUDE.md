@@ -7120,6 +7120,37 @@ el disco antes de cambiarlo de equipo. En LAWNMOWER el inicio rápido ya está d
 - DESPACHOB se apagó en seco hacia las 06:45 del 23-nov, unos 20 min después de terminar la reconciliación. No hay
   pantalla azul ni volcado de memoria (probable corte de luz o cuelgue de hardware).
 
+## Divergence Engine V1 — núcleo y pruebas (implementado 2026-11-29)
+
+Fase 2 de la resolución. Detalle completo en `scripts/divergence_engine/README.md`. Solo descriptivo: no alimenta
+carteras, pipeline ni interfaz.
+
+- **Contraste previo de indicadores** (`research/indicator_parity_v1/`; no se ha unificado nada):
+  - las variantes de Wilder (RSI) y las semillas del MACD de Python y JS dan los mismos umbrales, cruces y señales
+    tras 100 barras;
+  - el OBV de JS y el de `backtest/src` son idénticos;
+  - con las series de JS, Trullás conserva sus 195 señales.
+  - **El RSI14 del PCS no es Wilder: son medias simples** (también en `reconstruct_extension_risk_historical`).
+    - Difiere en 5,6 puntos de mediana.
+    - Discrepa en el 4,5 %/1,9 % de los días en los umbrales 78/85 de `extension_risk` y en el 26 % en la banda
+      45-65 del Ranking Score.
+    - Sin cambiar; incidencia pendiente de decisión.
+  - El RSI de `/api/quote` va redondeado a entero: no sirve para buscar pivotes.
+- **Motor** (`scripts/divergence_engine/`):
+  - velas D/3D/W/M cerradas (3D anclado a una fecha fija, a diferencia del de Koncorde, que redibuja su pasado cada
+    día);
+  - pivotes causales, las cuatro familias y los estados provisional/confirmado/invalidado;
+  - intensidad, confluencia, coordenadas para el gráfico;
+  - registro JSONL al que solo se añaden líneas, con retiradas por revisión de datos.
+- **Pruebas:** `py -3 scripts/test_divergence_engine.py`, 13 de 13 en verde. Incluyen:
+  - pasada completa ≡ reconstrucción barra a barra; la prueba falla con un oscilador que mira al futuro;
+  - invariancia de prefijo;
+  - regresión exacta contra Trullás: 629 de 629.
+- **Cribado de `rsi-divergence-detector`** (PyPI, BSD-3): mira al futuro (picos sobre la serie entera, umbral con la
+  última barra); solo se aprovecha la idea del emparejamiento.
+
+---
+
 ## Roadmap de mejoras pendientes
 
 ### Semana 3 (≈2026-05-28)
