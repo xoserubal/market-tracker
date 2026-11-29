@@ -153,6 +153,8 @@ app.use("/private", (req, res) => res.status(404).end());
 // local. PRIVATE_API_REMOTE=1 las abre a otras interfaces bajo la responsabilidad de quien lo active.
 const isLoopback = a => a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
 app.use(["/api/journal", "/api/divergence"], (req, res, next) => {
+  // En la nube nunca: aunque los ficheros existieran en la imagen, son datos privados y derivados de Yahoo.
+  if (CLOUD) return res.status(404).json({ error: "no_data" });
   if (process.env.PRIVATE_API_REMOTE === "1" || isLoopback(req.socket.remoteAddress)) return next();
   res.status(403).json({ error: "solo_local" });
 });
