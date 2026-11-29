@@ -1356,6 +1356,12 @@ const { mountTagRoutes } = require("./shared/ticker-tags-routes");
 const tagStore = createTagStore({ dataDir: path.join(__dirname, "docs", "data"), repoRoot: __dirname });
 mountTagRoutes(app, express, tagStore);
 
+// Journal (divergencias manuales, cuaderno por activo, hipótesis): SQLite privado, solo en local.
+if (!CLOUD) {
+  const { mountJournalRoutes } = require("./shared/journal-routes");
+  mountJournalRoutes(app, express, process.env.JOURNAL_DB || path.join(__dirname, "private", "journal", "journal.sqlite"));
+}
+
 app.get("*", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 
 const PORT = Number(process.env.PORT) || 3000;

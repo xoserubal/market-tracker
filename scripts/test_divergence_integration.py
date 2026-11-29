@@ -87,6 +87,21 @@ def main():
     cov = idx["tickers"]["FDR.AX"]["cov"]
     check("RS N/D fuera de EE.UU. sin excluir el activo", all("rs" in c["nd"] for c in cov.values())
           and len(idx["tickers"]["FDR.AX"]["ev"]) > 0, cov)
+    # Primera sesión operable: sesión real de la bolsa (calendario), nunca un festivo.
+    import exchange_calendars as xc
+    cals = {"NVDA": "XNYS", "JD": "XNYS", "GGAL": "XNYS", "FDR.AX": "XASX"}
+    bad_ops = []
+    for tk, cal in cals.items():
+        det = json.loads((tmp / "detail" / f"{tk}.json").read_text(encoding="utf-8"))
+        c = xc.get_calendar(cal)
+        for tfd in det["timeframes"].values():
+            for e in tfd["events"]:
+                op = e.get("first_operable_session")
+                if op and (e.get("first_operable_source") != "calendar" or not c.is_session(op) or op <= e["confirmed_date"]):
+                    bad_ops.append((tk, e["confirmed_date"], op, e.get("first_operable_source")))
+    check("primera sesión operable = siguiente sesión real de la bolsa", not bad_ops, bad_ops[:5])
+    check("referencia de RS explícita en cada ticker", all(s.get("rs_ref") and "policy" in s["rs_ref"] for s in idx["tickers"].values())
+          and idx["tickers"]["FDR.AX"]["rs_ref"]["benchmark"] is None and idx["tickers"]["NVDA"]["rs_ref"]["benchmark"] == "SPY")
     # Registro: dos ficheros, segunda pasada sin duplicados.
     n1 = sum(1 for _ in (tmp / "registry.jsonl").open(encoding="utf-8"))
     subprocess.run([sys.executable, str(ROOT / "scripts" / "divergence_scan.py"), "--no-fetch",
@@ -129,7 +144,8 @@ def main():
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         srv = subprocess.Popen(["node", str(ROOT / "server.js")], cwd=str(ROOT),
-                               env={**os.environ, "PORT": str(port), "DIVERGENCE_DIR": str(tmp), "NO_STARTUP_SYNC": "1"},
+                               env={**os.environ, "PORT": str(port), "DIVERGENCE_DIR": str(tmp), "NO_STARTUP_SYNC": "1",
+                                    "JOURNAL_DB": str(tmp / "journal.sqlite")},
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             base = f"http://127.0.0.1:{port}"
@@ -158,6 +174,43 @@ def main():
                 check("private/ no se sirve", False)
             except urllib.error.HTTPError as e:
                 check("private/ no se sirve", e.code == 404)
+            # Journal: alta, revisión, hipótesis congelada y persistencia tras reiniciar.
+            def post(url, body):
+                req = urllib.request.Request(base + url, data=json.dumps(body).encode(), method="POST",
+                                             headers={"Content-Type": "application/json"})
+                try:
+                    return 200, json.loads(urllib.request.urlopen(req).read())
+                except urllib.error.HTTPError as e:
+                    return e.code, json.loads(e.read() or b"{}")
+            c, note = post("/api/journal/items", {"kind": "note", "asset": "NVDA", "payload": {"text": "tesis", "category": "fundamental"}})
+            c2, _ = post(f"/api/journal/items/{note['id']}/revise", {"payload": {"text": "tesis revisada"}, "reason": "test"})
+            hist = json.loads(urllib.request.urlopen(base + f"/api/journal/items/{note['id']}/history").read())
+            check("journal: nota y revisión con historial", c == 200 and c2 == 200
+                  and [r["payload"]["text"] for r in hist["revisions"]] == ["tesis", "tesis revisada"])
+            c, hyp = post("/api/journal/items", {"kind": "hypothesis", "asset": "NVDA", "payload": {
+                "description": "x", "type": "quantitative", "initial_price": 100, "initial_price_date": "2026-11-27",
+                "deadline": "2027-01-29", "condition": {"type": "touch_above", "level": 120}}})
+            c3, err = post(f"/api/journal/items/{hyp['id']}/revise", {"payload": {"deadline": "2027-12-31"}})
+            check("journal: la hipótesis registrada no se puede modificar (409)", c == 200 and c3 == 409, err)
+            c4, md = post("/api/journal/items", {"kind": "manual_div", "asset": "NVDA", "payload": {
+                "tf": "D", "indicator": "rsi", "origin": "manual", "family": "regular_bullish",
+                "price_a": {"t": "2026-10-01", "v": 100}, "price_b": {"t": "2026-11-01", "v": 95},
+                "osc_a": {"t": "2026-10-01", "v": 30}, "osc_b": {"t": "2026-11-02", "v": 35},
+                "metrics": {"bars_between": 22, "price_change_pct": -5, "osc_change": 5, "osc_change_z": 0.8}}})
+            check("journal: divergencia manual", c4 == 200 and md["payload"]["osc_b"]["t"] == "2026-11-02")
+            srv.terminate(); srv.wait(timeout=10)
+            srv = subprocess.Popen(["node", str(ROOT / "server.js")], cwd=str(ROOT),
+                                   env={**os.environ, "PORT": str(port), "DIVERGENCE_DIR": str(tmp), "NO_STARTUP_SYNC": "1",
+                                        "JOURNAL_DB": str(tmp / "journal.sqlite")},
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(60):
+                try:
+                    urllib.request.urlopen(base + "/healthz", timeout=1)
+                    break
+                except Exception:
+                    time.sleep(0.5)
+            items = json.loads(urllib.request.urlopen(base + "/api/journal/items?asset=NVDA").read())["items"]
+            check("journal: persiste tras reiniciar el servidor", {i["kind"] for i in items} == {"note", "hypothesis", "manual_div"})
         finally:
             srv.terminate()
     print(f"{'todo OK' if not fails else f'{fails} fallos'}")
