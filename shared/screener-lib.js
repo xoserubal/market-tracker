@@ -509,7 +509,104 @@ const SCREENERS = [
     ],
     extraFilters: [],
   },
+  {
+    id: 'divergence_screener',
+    label: 'Divergencias (motor)',
+    shortLabel: 'Divergencias',
+    description: 'Divergencias calculadas por el Divergence Engine (scripts/divergence_scan.py) sobre velas cerradas. ' +
+      'La página no recalcula nada: lee el índice compacto que genera el motor. Solo descriptivo.',
+    filters: [
+      {
+        id: 'div_match', label: 'Divergencia que cumple los criterios', shortLabel: 'Divergencia', defaultActive: true,
+        description: 'El ticker tiene al menos una divergencia que cumple los criterios del panel de divergencias ' +
+          '(tipo, indicador, temporalidad, estado, duración, antigüedad, intensidad y confluencia).',
+        rulesText: [
+          'Fuente: el índice del motor (/api/divergence/index), regenerado al ejecutar scripts/divergence_scan.py.',
+          'Por defecto, solo divergencias confirmadas y vigentes (confirmadas hace como mucho 10 velas de su temporalidad y sin invalidar). Las provisionales y las invalidadas recientes se activan en el panel.',
+          'Intensidad = cambio del oscilador entre los dos pivotes, dividido por su desviación típica en las 252 velas previas. Es descriptiva: no es una probabilidad de éxito.',
+          'Confluencia = cuántos indicadores (y de cuántas familias informativas: momentum, volumen, relativa) muestran la misma divergencia en el mismo pivote. Es un recuento, no una probabilidad.',
+          'El 3D es de bloques fijos de 3 días hábiles (no es el 3D de Koncorde).',
+        ],
+        statuses: {
+          candidate: { label: 'Con divergencia',      badge: 'green'   },
+          none:      { label: 'Sin divergencia',      badge: 'neutral' },
+          no_data:   { label: 'Sin datos del motor',  badge: 'neutral' },
+        },
+        columns: [
+          { header: 'Div.',   get: (q, r) => r.detail.n, format: v => v == null ? '—' : String(v),
+            tooltip: 'Número de divergencias del ticker que cumplen los criterios.' },
+          { header: 'Más reciente', get: (q, r) => r.detail.best, format: v => v ? divLabel(v) : '—',
+            tooltip: 'Divergencia que cumple los criterios con el pivote más reciente (pulsa el ticker para ver el gráfico).' },
+          { header: 'Antig.', get: (q, r) => r.detail.best && r.detail.best.age_bars, format: v => v == null ? '—' : v + ' v',
+            tooltip: 'Velas de su temporalidad desde la confirmación (o desde el pivote, si es provisional).' },
+          { header: '|z|',    get: (q, r) => r.detail.best && r.detail.best.z, format: v => v == null ? '—' : Math.abs(v).toFixed(2),
+            tooltip: 'Intensidad descriptiva: cambio del oscilador entre pivotes en desviaciones típicas. No es una probabilidad.' },
+          { header: 'Conf.',  get: (q, r) => r.detail.best, format: v => v ? `${v.cn} ind · ${v.cg} fam` : '—',
+            tooltip: 'Confluencia: indicadores y familias informativas distintas con la misma divergencia en el mismo pivote.' },
+        ],
+        evaluate: evalDivergenceMatch,
+      },
+    ],
+    extraFilters: [],
+  },
 ];
+
+// ── Divergence Engine: criterios del panel y evaluación ──────────────────
+// La página adjunta a cada quote `q._div = { events, matched }`: `events` son los eventos del índice del motor
+// para ese ticker y `matched` los que cumplen los criterios actuales (divMatch). Los filtros solo leen eso.
+const DIV_FAMILIES = {
+  regular_bullish: 'Regular alcista', hidden_bullish: 'Oculta alcista',
+  regular_bearish: 'Regular bajista', hidden_bearish: 'Oculta bajista',
+};
+const DIV_INDICATORS = {
+  macd_line: 'MACD', rsi: 'RSI', obv: 'OBV', mfi: 'MFI', koncorde_blue: 'Koncorde azul', rs: 'RS vs SPY',
+};
+const DIV_TIMEFRAMES = ['D', '3D', 'W', 'M'];
+const DIV_STATES = {
+  vigentes: 'Confirmadas vigentes', con_provisionales: 'Vigentes + provisionales',
+  provisionales: 'Solo provisionales', invalidadas: 'Invalidadas recientes', todas: 'Todas',
+};
+const DIV_DEFAULT_PARAMS = {
+  families: [], indicators: [], timeframes: [], state: 'vigentes',
+  barsMin: null, barsMax: null, ageMaxBars: null, zMin: null, cnMin: 1, cgMin: 1,
+};
+
+function divLabel(e) {
+  const st = e.st === 'confirmed' ? 'conf.' : e.st === 'provisional' ? 'prov.' : 'inval.';
+  return `${DIV_FAMILIES[e.fam] || e.fam} · ${DIV_INDICATORS[e.ind] || e.ind} · ${e.tf} · ${st}`;
+}
+
+function divStateOk(e, state) {
+  const vig = e.st === 'confirmed' && e.vig;
+  if (state === 'vigentes') return vig;
+  if (state === 'con_provisionales') return vig || e.st === 'provisional';
+  if (state === 'provisionales') return e.st === 'provisional';
+  if (state === 'invalidadas') return e.st === 'invalidated';
+  return true;
+}
+
+function divMatch(events, p) {
+  p = Object.assign({}, DIV_DEFAULT_PARAMS, p || {});
+  return (events || []).filter(e =>
+    (!p.families.length || p.families.includes(e.fam)) &&
+    (!p.indicators.length || p.indicators.includes(e.ind)) &&
+    (!p.timeframes.length || p.timeframes.includes(e.tf)) &&
+    divStateOk(e, p.state) &&
+    (p.barsMin == null || e.bars >= p.barsMin) &&
+    (p.barsMax == null || e.bars <= p.barsMax) &&
+    (p.ageMaxBars == null || e.age_bars <= p.ageMaxBars) &&
+    (p.zMin == null || (e.z != null && Math.abs(e.z) >= p.zMin)) &&
+    (e.cn || 1) >= (p.cnMin || 1) && (e.cg || 1) >= (p.cgMin || 1));
+}
+
+function evalDivergenceMatch(q) {
+  const d = q && q._div;
+  if (!d) return { status: 'no_data', pass: false, sortValue: null, detail: {} };
+  const m = d.matched || [];
+  if (!m.length) return { status: 'none', pass: false, sortValue: null, detail: { n: 0 } };
+  const best = m.slice().sort((a, b) => (a.b < b.b ? 1 : a.b > b.b ? -1 : a.age_bars - b.age_bars))[0];
+  return { status: 'candidate', pass: true, sortValue: best.age_bars, detail: { n: m.length, best } };
+}
 
 function getScreener(id) {
   return SCREENERS.find(s => s.id === id) || null;
@@ -556,5 +653,7 @@ if (typeof module !== 'undefined' && module.exports) {
     SCREENERS, getScreener, getFilter, defaultActiveFilterIds, runScreenerFilters,
     evalMacdHistCrossUp, evalMacdZeroCrossUp, evalMonthlyRsiAth, smaTrendUp,
     evalFlowInflexion, evalFlowContinuacion, evalFlowReversion,
+    DIV_FAMILIES, DIV_INDICATORS, DIV_TIMEFRAMES, DIV_STATES, DIV_DEFAULT_PARAMS, divMatch, divLabel,
+    evalDivergenceMatch,
   };
 }

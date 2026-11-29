@@ -20,6 +20,7 @@
   <script src="/shared/flow-score.js"></script>
   <script src="/shared/flow-state-lib.js"></script>
   <script src="/shared/screener-lib.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: Arial, sans-serif; background: #f0f2f5; color: #1f2933; }
@@ -68,6 +69,7 @@
     .num { font-family: Consolas, monospace; }
     .tk-link { font-weight: 700; color: #1a6baa; cursor: pointer; background: none; border: none; padding: 0; font-size: 11px; text-decoration: underline dotted; }
     .tk-link:hover { color: #0d4a7a; text-decoration: underline; }
+    .chart-btn { background: none; border: none; padding: 0 0 0 4px; cursor: pointer; font-size: 12px; }
     .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 200; display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; }
     .modal { background: white; border-radius: 10px; padding: 18px 22px; width: 100%; max-width: 860px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
   </style>
@@ -75,6 +77,7 @@
 </head>
 <body>
 <div id="root"></div>
+<script type="text/babel" src="/shared/technical-explorer.jsx"></script>
 <script type="text/babel">
 
 const C = {
@@ -275,7 +278,7 @@ function SumCard({ label, tip, children }) {
   );
 }
 
-function TickerSummaryModal({ ticker, q, item, section, prevRow, onClose }) {
+function TickerSummaryModal({ ticker, q, item, section, prevRow, onClose, onOpenChart }) {
   React.useEffect(() => {
     const h = e => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
@@ -321,6 +324,7 @@ function TickerSummaryModal({ ticker, q, item, section, prevRow, onClose }) {
             </div>
           </div>
           <div style={{display:'flex',gap:8,alignItems:'center'}}>
+            {onOpenChart && <button onClick={onOpenChart} style={{fontSize:10,background:'#1a6baa'}}>📈 Gráfico técnico</button>}
             <a href="/portfolio.html" target="_blank" style={{fontSize:10,color:'#1a6baa'}}>Abrir Portfolio ↗</a>
             <button onClick={onClose} style={{background:'#98a2b3'}}>✕</button>
           </div>
@@ -421,6 +425,63 @@ function TickerSummaryModal({ ticker, q, item, section, prevRow, onClose }) {
   );
 }
 
+// ── Panel de criterios de divergencias (Divergence Engine) ──────────────
+// Los criterios se aplican sobre el índice compacto del motor. Con "Exigir divergencia" se combinan, por AND,
+// con los filtros de cualquier otro screener (Flow, MACD, RSI mensual…).
+function DivergencePanel({ divIndex, params, setParams, requireDiv, setRequireDiv, isDivScreener }) {
+  const set = (k, v) => setParams(p => ({ ...p, [k]: v }));
+  const toggleIn = (k, v) => setParams(p => ({ ...p, [k]: p[k].includes(v) ? p[k].filter(x => x !== v) : [...p[k], v] }));
+  const num = (k) => (
+    <input type="number" value={params[k] == null ? '' : params[k]} style={{ width: 52, fontSize: 10.5 }}
+           onChange={e => set(k, e.target.value === '' ? null : Number(e.target.value))} />);
+  const chip = (k, v, label) => {
+    const on = params[k].includes(v);
+    return <button key={v} onClick={() => toggleIn(k, v)} style={{ fontSize: 10, padding: '2px 8px', borderRadius: 12, cursor: 'pointer',
+      border: '1px solid ' + (on ? '#1a6baa' : '#d0d5dd'), background: on ? '#1a6baa' : '#fff', color: on ? '#fff' : '#344054' }}>{label}</button>;
+  };
+  const box = { border: '1px solid #e6e8eb', borderRadius: 6, padding: '8px 10px', background: '#fbfcfd', margin: '4px 0 10px', fontSize: 10.5, color: '#475467' };
+  if (divIndex === false) {
+    return isDivScreener ? <div style={box}>Sin índice del motor de divergencias. Se genera en local con <code>py -3 scripts/divergence_scan.py</code>; no está disponible en la versión en la nube.</div> : null;
+  }
+  if (!divIndex) return null;
+  const lbl = { fontWeight: 700, color: '#344054', marginRight: 4 };
+  return (
+    <div style={box}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <b style={{ color: '#344054' }}>Divergencias (motor)</b>
+        <label title="Solo muestra filas con al menos una divergencia que cumpla estos criterios, en cualquier screener">
+          <input type="checkbox" checked={requireDiv} onChange={e => setRequireDiv(e.target.checked)} /> Exigir divergencia en este screener
+        </label>
+        <span style={{ color: '#98a2b3' }}>Índice {divIndex.generated_at ? divIndex.generated_at.slice(0, 16).replace('T', ' ') : ''} UTC · motor {divIndex.algo_version}</span>
+      </div>
+      {(requireDiv || isDivScreener) && (<>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+          <span style={lbl}>Tipo</span>{Object.entries(DIV_FAMILIES).map(([k, v]) => chip('families', k, v))}
+          <span style={{ ...lbl, marginLeft: 8 }}>Indicador</span>{Object.entries(DIV_INDICATORS).map(([k, v]) => chip('indicators', k, v))}
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+          <span style={lbl}>Temporalidad</span>{DIV_TIMEFRAMES.map(k => chip('timeframes', k, k === '3D' ? '3D fijo' : k))}
+          <span style={{ ...lbl, marginLeft: 8 }}>Estado</span>
+          <select value={params.state} onChange={e => set('state', e.target.value)} style={{ fontSize: 10.5 }}>
+            {Object.entries(DIV_STATES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+          <span><span style={lbl}>Duración (velas)</span>{num('barsMin')} – {num('barsMax')}</span>
+          <span><span style={lbl}>Antigüedad máx. (velas)</span>{num('ageMaxBars')}</span>
+          <span><span style={lbl}>|z| mín.</span>{num('zMin')}</span>
+          <span><span style={lbl}>Confluencia mín.</span>{num('cnMin')} ind. · {num('cgMin')} fam.</span>
+          <button onClick={() => setParams(DIV_DEFAULT_PARAMS)} style={{ fontSize: 10, background: '#98a2b3' }}>Restablecer</button>
+        </div>
+        <div style={{ marginTop: 6, color: '#98a2b3' }}>
+          Sin selección en un grupo = todos. Vigente = confirmada hace ≤{divIndex.active_bars} velas y sin invalidar. |z| y confluencia son descriptivas, no probabilidades.
+          Confluencia: indicadores con la misma divergencia en el mismo pivote, y de cuántas familias informativas (momentum: MACD, RSI · volumen: OBV, MFI, Koncorde · relativa: RS).
+        </div>
+      </>)}
+    </div>
+  );
+}
+
 function useToast() {
   const [toast, setToast] = React.useState(null);
   const show = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
@@ -460,6 +521,13 @@ function ScreenerPage() {
     return next;
   });
   const [toast, showToast] = useToast();
+  // Divergence Engine: índice compacto (estado reciente) y criterios del panel. El detalle de cada ticker se carga
+  // bajo demanda al abrir el gráfico.
+  const [divIndex, setDivIndex] = React.useState(null);      // null = cargando; false = no disponible
+  const [divParams, setDivParams] = React.useState(DIV_DEFAULT_PARAMS);
+  const [requireDiv, setRequireDiv] = React.useState(false);  // exigir divergencia en cualquier screener
+  const [chart, setChart] = React.useState(null);             // {ticker, initial}
+  const closeChart = React.useCallback(() => setChart(null), []);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -505,12 +573,24 @@ function ScreenerPage() {
 
     setFlowHistory(history);
     fetch('/docs/data/screener_signal_report.json?t=' + Date.now()).then(r => r.ok ? r.json() : null).then(setTrackRecord).catch(() => {});
+    fetch('/api/divergence/index?t=' + Date.now()).then(r => r.ok ? r.json() : false).then(setDivIndex).catch(() => setDivIndex(false));
     setQuotes(map);
     setUpdated(new Date());
     setLoading(false);
   }, []);
 
   React.useEffect(() => { load(); }, [load]);
+
+  // Cada quote lleva sus eventos del índice del motor y los que cumplen los criterios actuales (q._div).
+  const quotesD = React.useMemo(() => {
+    if (!divIndex) return quotes;
+    const out = {};
+    Object.entries(quotes).forEach(([t, q]) => {
+      const s = divIndex.tickers && divIndex.tickers[t];
+      out[t] = s ? { ...q, _div: { events: s.ev, matched: divMatch(s.ev, divParams), summary: s } } : q;
+    });
+    return out;
+  }, [quotes, divIndex, divParams]);
 
   const activeScreener = getScreener(activeId) || SCREENERS[0];
   const activeFilterDefs = (activeScreener.filters || []).filter(f => activeFilters.has(f.id));
@@ -522,10 +602,10 @@ function ScreenerPage() {
   const defaultCountByScreener = React.useMemo(() => {
     const out = {};
     SCREENERS.forEach(s => {
-      out[s.id] = runScreenerFilters(s, defaultActiveFilterIds(s), quotes).filter(r => r.pass).length;
+      out[s.id] = runScreenerFilters(s, defaultActiveFilterIds(s), quotesD).filter(r => r.pass).length;
     });
     return out;
-  }, [quotes]);
+  }, [quotesD]);
 
   // Cuántos tickers pasarían CADA filtro por sí solo (sin combinar) — se
   // muestra junto a cada casilla de filtro, para que el usuario sepa qué
@@ -533,13 +613,13 @@ function ScreenerPage() {
   const soloCountByFilter = React.useMemo(() => {
     const out = {};
     (activeScreener.filters || []).forEach(f => {
-      out[f.id] = runScreenerFilters(activeScreener, new Set([f.id]), quotes).filter(r => r.pass).length;
+      out[f.id] = runScreenerFilters(activeScreener, new Set([f.id]), quotesD).filter(r => r.pass).length;
     });
     return out;
-  }, [activeScreener, quotes]);
+  }, [activeScreener, quotesD]);
 
   const activeRows = React.useMemo(() => {
-    const rows = runScreenerFilters(activeScreener, activeFilters, quotes)
+    const rows = runScreenerFilters(activeScreener, activeFilters, quotesD)
       .map(r => ({ ...r, section: tickerSection[r.ticker] || '—' }));
     rows.sort((a, b) => {
       if (a.pass !== b.pass) return a.pass ? -1 : 1;
@@ -549,9 +629,10 @@ function ScreenerPage() {
       return a.sortValue - b.sortValue;
     });
     return rows;
-  }, [activeScreener, activeFilters, quotes, tickerSection]);
+  }, [activeScreener, activeFilters, quotesD, tickerSection]);
 
   let visibleRows = showAll ? activeRows : activeRows.filter(r => r.pass);
+  if (requireDiv) visibleRows = visibleRows.filter(r => r.q && r.q._div && r.q._div.matched.length > 0);
   (activeScreener.extraFilters || []).forEach(f => {
     if (activeExtraFilters.has(f.id)) visibleRows = visibleRows.filter(r => f.predicate(r.q, r));
   });
@@ -605,7 +686,7 @@ function ScreenerPage() {
       const isActive = s.id === activeScreener.id;
       const filterIds = isActive ? activeFilters : defaultActiveFilterIds(s);
       const filterDefs = (s.filters || []).filter(f => filterIds.has(f.id));
-      const rows = runScreenerFilters(s, filterIds, quotes)
+      const rows = runScreenerFilters(s, filterIds, quotesD)
         .map(r => ({ ...r, section: tickerSection[r.ticker] || '—' }));
       const candidates = rows.filter(r => r.pass);
       lines.push(`## ${s.label} (${candidates.length} candidato${candidates.length === 1 ? '' : 's'})`);
@@ -809,6 +890,10 @@ function ScreenerPage() {
         </details>
       )}
 
+      <DivergencePanel divIndex={divIndex} params={divParams} setParams={setDivParams}
+                       requireDiv={requireDiv} setRequireDiv={setRequireDiv}
+                       isDivScreener={activeScreener.id === 'divergence_screener'} />
+
       {activeScreener.extraFilters && activeScreener.extraFilters.length > 0 && (
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '2px 0 10px', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 10, color: '#98a2b3' }}>Marcas opcionales (no afectan a quién es candidato, solo filtran la vista):</span>
@@ -891,7 +976,12 @@ function ScreenerPage() {
           <tbody>
             {visibleRows.map(r => (
               <tr key={r.ticker}>
-                <td><button className="tk-link" title="Abrir resumen del ticker" onClick={() => setSummaryTicker(r.ticker)}>{r.ticker}</button></td>
+                <td><button className="tk-link" title="Abrir resumen del ticker" onClick={() => setSummaryTicker(r.ticker)}>{r.ticker}</button>
+                  {r.q && r.q._div && r.q._div.matched.length > 0 && (() => {
+                    const best = (r.results.div_match && r.results.div_match.detail.best) || r.q._div.matched[0];
+                    return <button title={'Abrir el gráfico con esta divergencia: ' + divLabel(best)} className="chart-btn"
+                      onClick={() => setChart({ ticker: r.ticker, initial: { tf: best.tf, ind: best.ind, eventId: best.id } })}>📈</button>;
+                  })()}</td>
                 <td style={{ color: '#98a2b3', fontSize: 10 }}>{r.section}</td>
                 <td className="num">{fmtPrice(r.q?.price)}</td>
                 <td>
@@ -931,8 +1021,11 @@ function ScreenerPage() {
         let prevRow = null;
         for (let i = rows.length - 1; i >= 0; i--) { if (rows[i].date < today) { prevRow = rows[i]; break; } }
         return <TickerSummaryModal ticker={summaryTicker} q={quotes[summaryTicker]} item={tickerItems[summaryTicker]}
-                 section={tickerSection[summaryTicker]} prevRow={prevRow} onClose={closeSummary} />;
+                 section={tickerSection[summaryTicker]} prevRow={prevRow} onClose={closeSummary}
+                 onOpenChart={divIndex ? () => { setSummaryTicker(null); setChart({ ticker: summaryTicker, initial: {} }); } : null} />;
       })()}
+      {chart && window.TechnicalExplorer && React.createElement(window.TechnicalExplorer,
+        { ticker: chart.ticker, initial: chart.initial, onClose: closeChart })}
 
       <div className="footer-note">
         Datos: /api/quote/:symbol (shared/quote-lib.js), en vivo, sobre el universo de Portfolio Tracker

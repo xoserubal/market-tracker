@@ -123,6 +123,9 @@ async function main() {
 
     let n = 0;
     for (const screener of SCREENERS) {
+      // Las divergencias tienen su propio registro técnico (scripts/divergence_scan.py) y no se pueden evaluar
+      // sobre las filas del snapshot: se omiten aquí en vez de anotarlas cada día como «sin datos».
+      if (screener.id === 'divergence_screener') continue;
       for (const f of screener.filters) {
         if (f.id === 'flow_continuacion' && benchmarkM1 == null) {
           (skipped[date] = skipped[date] || []).push(f.id);
