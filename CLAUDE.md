@@ -9206,6 +9206,38 @@ FRED publica BAMLH0A0HYM2 con ~1 día hábil de retraso (el viernes llega el lun
 
 ---
 
+## TGA diario del Tesoro + liquidez neta diaria (implementado 2026-12-01)
+
+**Fuente:** Daily Treasury Statement, API pública FiscalData del Tesoro, sin clave
+(`/v1/accounting/dts/operating_cash_balance`, cuenta «Treasury General Account (TGA) Closing Balance», valor en
+`open_today_bal`, millones de USD). Sale hacia las 16:00 ET del día hábil siguiente. `WTREGEN` de FRED es la media de
+7 días naturales hasta el miércoles; la media de los cierres del DTS la reproduce al millón (902.038 la semana del
+25-nov-2026).
+
+**Fallo de unidades encontrado y corregido en lo vivo:** `RRPONTSYD` viene de FRED en **miles de millones** y la
+liquidez neta lo restaba como millones (WALCL y TGA sí están en millones). Hoy el repo inverso está en ~0,3 mil
+millones y el error es despreciable, pero en 2022-2023 llegó a 2,55 billones: la liquidez neta histórica sale inflada
+en esa cantidad. Corregido en `/api/fred3` (servidor) y en `market_daily_snapshot.js`.
+**Sin corregir (pendiente de decisión):** `backtest/src/processors/alignment.py` (`macro_weekly.parquet` → MacroScore
+histórico, régimen, componente A del PCS en el backtest, Cava `netliq_d4w/d8w`, confluencia A2). Corregirlo cambia la
+historia de esos indicadores.
+
+**Piezas:**
+- `shared/treasury-tga.js` (usado por servidor y captura): `fetchTgaDaily`, `buildDailyNetLiq`
+  (WALCL − RRP×1000 − TGA diario, con fechas del DTS y el WALCL/RRP anterior más reciente) y `summarizeDaily`
+  (retrocesos de 5/21/63/126/252 sesiones, mismo formato que `/api/fred/:series`).
+- `server.js`: `GET /api/treasury-tga` y `GET /api/netliq-daily` (caché 10 min). `/api/fred3` sigue semanal para el
+  MacroScore en vivo de `rotacion.html` (Δ13w), ya con las unidades corregidas.
+- `index.html`: fila «TGA Tesoro (diario)» (sube = rojo) y la liquidez neta pasa a «diaria».
+- `shared/market-macro.js → STATUS.tga`: «TGA sube: retira liquidez» / «TGA baja: aporta liquidez» con ±100 mil
+  millones en un mes (primera pasada, sin calibrar); «TGA estable» en medio. Sin cifras en la etiqueta para que Sol
+  no marque «← CAMBIO» a diario.
+- `market_daily_snapshot.js`: filas macro nuevas `tga` y `netliq` diaria (antes semanal: las filas anteriores al
+  2026-12-01 usan el TGA medio semanal y el RRP mal escalado). Sol las recibe solas.
+- Pruebas: `node scripts/test_treasury_tga.js [--live]` (7 con la API real).
+
+---
+
 ## Pipeline diario lanzado por el bot de Telegram, sin cron de GitHub (implementado 2026-11-10)
 
 El scheduler de GitHub llegaba ya con 7-10h de retraso (08:07 UTC → 18:41 UTC; 20:07 UTC → 02:40 UTC).

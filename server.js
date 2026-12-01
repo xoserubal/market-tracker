@@ -7,6 +7,7 @@ const fs      = require("fs");
 const { exec } = require("child_process");
 const { promisify } = require("util");
 const execP = promisify(exec);
+const tgaLib = require("./shared/treasury-tga");
 
 const app = express();
 
@@ -286,6 +287,7 @@ app.get("/api/fred3", async (req, res) => {
       return found;
     }
 
+    const scale = seriesIds.map(sid => sid === "RRPONTSYD" ? tgaLib.RRP_BILLIONS_TO_MILLIONS : 1);
     // Use series[0] (WALCL, weekly) dates as anchor; look up nearest prior for others
     const anchor = sorted[0];
     if (!anchor.length) return res.status(404).json({ error: "No data for anchor series" });
@@ -293,8 +295,10 @@ app.get("/api/fred3", async (req, res) => {
     // Build combined newest-first
     const combined = anchor
       .map(({ date, v: v0 }) => {
-        const v1 = nearestPrior(sorted[1], date) ?? 0;
-        const v2 = sorted[2] ? (nearestPrior(sorted[2], date) ?? 0) : 0;
+        // RRPONTSYD viene en MILES DE MILLONES (WALCL y WTREGEN en millones):
+        // hasta 2026-12-01 se restaba sin convertir (ver shared/treasury-tga.js).
+        const v1 = (nearestPrior(sorted[1], date) ?? 0) * scale[1];
+        const v2 = sorted[2] ? (nearestPrior(sorted[2], date) ?? 0) * scale[2] : 0;
         return { date, v: v0 - v1 - v2 };
       })
       .reverse();  // newest first
@@ -313,6 +317,53 @@ app.get("/api/fred3", async (req, res) => {
       v1y:  val(52),
     };
     fredCacheSet(cacheKey, result);  // cache the combined result too
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── TGA diario (Daily Treasury Statement) y liquidez neta diaria ─────────
+// WTREGEN de FRED es la media semanal; el saldo diario lo publica el Tesoro
+// (ver shared/treasury-tga.js). Misma caché de 10 min que FRED.
+async function fredSeriesAsc(sid, limit) {
+  const key = process.env.FRED_API_KEY;
+  if (!key) throw new Error("FRED_API_KEY no configurada");
+  return fredFetchWithCache(`${sid}:asc${limit}`, async () => {
+    const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${sid}&api_key=${key}&sort_order=desc&limit=${limit}&file_type=json`;
+    const r = await fetch(url, { headers: { Accept: "application/json" } });
+    const data = await r.json();
+    if (data.error_message) throw new Error(data.error_message);
+    return (data.observations || []).filter(o => o.value !== ".")
+      .map(o => ({ date: o.date, v: parseFloat(o.value) })).reverse();
+  });
+}
+async function tgaDailyCached() {
+  const cached = fredCacheGet("TGA_DTS");
+  if (cached) return cached;
+  const rows = await tgaLib.fetchTgaDaily(fetch);
+  fredCacheSet("TGA_DTS", rows);
+  return rows;
+}
+app.get("/api/treasury-tga", async (req, res) => {
+  try {
+    const rows = await tgaDailyCached();
+    res.json({ series: "TGA_DTS", source: "US Treasury · Daily Treasury Statement", ...tgaLib.summarizeDaily(rows) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+app.get("/api/netliq-daily", async (req, res) => {
+  try {
+    const cached = fredCacheGet("NETLIQ_DAILY");
+    if (cached) return res.json(cached);
+    const tga = await tgaDailyCached();
+    const walcl = await fredSeriesAsc("WALCL", 80);
+    const rrp = await fredSeriesAsc("RRPONTSYD", 400);
+    const rows = tgaLib.buildDailyNetLiq(walcl, rrp, tga);
+    if (!rows.length) return res.status(404).json({ error: "Sin datos alineados" });
+    const result = { series: "NET_LIQ_DAILY", source: "FRED (WALCL, RRPONTSYD) + Tesoro (TGA diario)", ...tgaLib.summarizeDaily(rows) };
+    fredCacheSet("NETLIQ_DAILY", result);
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -48,6 +48,7 @@ const fetch = require("node-fetch");
 const { buildQuoteData, slimInsiderForSnapshot } = require("../shared/quote-lib.js");
 const { computeFlowScore, computeEarlyFlowScore } = require("../shared/flow-score.js");
 const { STATUS, computeUraniumScore } = require("../shared/market-macro.js");
+const tgaLib = require("../shared/treasury-tga.js");
 
 const REPO_ROOT    = path.join(__dirname, "..");
 const EQUITY_FILE  = path.join(REPO_ROOT, "docs", "data", "market_equities_daily_snapshot.jsonl");
@@ -95,7 +96,11 @@ const MACRO_ITEMS = [
   { id:"pmi",   name:"Prod. Industrial (INDPRO)", src:"FRED", type:"pmi",           fetch:"fred",  series:"INDPRO", monthly:true },
   { id:"m2",    name:"US M2 Money Supply",      src:"FRED",  type:"m2",             fetch:"fred",  series:"WM2NS",  weekly:true },
   { id:"walcl", name:"Fed Balance Sheet",       src:"FRED",  type:"fed_bs",         fetch:"fred",  series:"WALCL",  weekly:true },
-  { id:"netliq",name:"Fed Net Liquidity*",      src:"FRED",  type:"net_liq",        fetch:"fred3", series:["WALCL","RRPONTSYD","WTREGEN"] },
+  // TGA diario (Tesoro) y liquidez neta diaria (2026-12-01): ver shared/treasury-tga.js.
+  // Hasta esa fecha netliq era semanal (WTREGEN, media de 7 días) y restaba el
+  // repo inverso sin convertir de miles de millones a millones.
+  { id:"tga",   name:"TGA Tesoro (diario)",     src:"Tesoro", type:"tga",           fetch:"tga" },
+  { id:"netliq",name:"Fed Net Liquidity* (diaria)", src:"FRED+Tesoro", type:"net_liq", fetch:"netliq_daily" },
 ];
 
 const SECTIONS = [
@@ -202,13 +207,37 @@ async function fetchFred3(seriesIds) {
   }
   const anchor = sorted[0];
   if (!anchor.length) throw new Error("No data for anchor series");
+  const scale = seriesIds.map(sid => sid === "RRPONTSYD" ? tgaLib.RRP_BILLIONS_TO_MILLIONS : 1);
   const combined = anchor.map(({ date, v: v0 }) => {
-    const v1 = nearestPrior(sorted[1], date) ?? 0;
-    const v2 = sorted[2] ? (nearestPrior(sorted[2], date) ?? 0) : 0;
+    const v1 = (nearestPrior(sorted[1], date) ?? 0) * scale[1];
+    const v2 = sorted[2] ? (nearestPrior(sorted[2], date) ?? 0) * scale[2] : 0;
     return { date, v: v0 - v1 - v2 };
   }).reverse();
   const val = i => combined[i]?.v ?? null;
   return { current: val(0), date: combined[0].date, v1w: val(1), v1m: val(4), v3m: val(13), v6m: val(26), v1y: val(52) };
+}
+
+async function fetchFredAsc(seriesId, limit) {
+  if (!FRED_API_KEY) throw new Error("FRED_API_KEY no configurada");
+  const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}&api_key=${FRED_API_KEY}&sort_order=desc&limit=${limit}&file_type=json`;
+  const r = await fetch(url, { headers: { Accept: "application/json" } });
+  const data = await r.json();
+  if (data.error_message) throw new Error(data.error_message);
+  return (data.observations || []).filter(o => o.value !== ".")
+    .map(o => ({ date: o.date, v: parseFloat(o.value) })).reverse();
+}
+
+let _tgaRows = null;
+async function tgaRows() { return _tgaRows || (_tgaRows = await tgaLib.fetchTgaDaily(fetch)); }
+
+async function fetchNetLiqDaily() {
+  const tga = await tgaRows();
+  const walcl = await fetchFredAsc("WALCL", 80);
+  await new Promise(res => setTimeout(res, FRED_GAP_MS));
+  const rrp = await fetchFredAsc("RRPONTSYD", 400);
+  const rows = tgaLib.buildDailyNetLiq(walcl, rrp, tga);
+  if (!rows.length) throw new Error("Sin datos alineados");
+  return tgaLib.summarizeDaily(rows);
 }
 
 function readJsonlRows(file) {
@@ -356,6 +385,10 @@ async function main() {
         await new Promise(r => setTimeout(r, FRED_GAP_MS));
       } else if (item.fetch === "fred3") {
         raw = await fetchFred3(item.series);
+      } else if (item.fetch === "tga") {
+        raw = tgaLib.summarizeDaily(await tgaRows());
+      } else if (item.fetch === "netliq_daily") {
+        raw = await fetchNetLiqDaily();
       } else {
         throw new Error(`fetch type desconocido: ${item.fetch}`);
       }

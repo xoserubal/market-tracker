@@ -90,7 +90,11 @@ const MACRO_ITEMS = [
     fmt: v=>`${(v/1000).toFixed(1)}T`,  dFmt: d=>(d>0?"+":"")+`${(d/1000).toFixed(2)}T`,  dSign:1 },
   { id:"walcl",name:"Fed Balance Sheet",      src:"FRED",  type:"fed_bs",    fetch:"fred",  series:"WALCL",  weekly:true,
     fmt: v=>`${(v/1e6).toFixed(2)}T`,   dFmt: d=>(d>0?"+":"")+`${(d/1e6).toFixed(3)}T`,  dSign:1 },
-  { id:"netliq",name:"Fed Net Liquidity*",    src:"FRED",  type:"net_liq",   fetch:"fred3", series:["WALCL","RRPONTSYD","WTREGEN"],
+  // TGA diario del Tesoro (Daily Treasury Statement); WTREGEN de FRED es la media semanal
+  { id:"tga",  name:"TGA Tesoro (diario)",    src:"Tesoro", type:"tga",      fetch:"tga",
+    fmt: v=>`${Math.round(v/1e3)}B`,    dFmt: d=>(d>0?"+":"")+`${Math.round(d/1e3)}B`,     dSign:-1 },
+  // Liquidez neta diaria: WALCL − RRP − TGA diario (shared/treasury-tga.js)
+  { id:"netliq",name:"Fed Net Liquidity* (diaria)", src:"FRED", type:"net_liq", fetch:"netliq_daily",
     fmt: v=>`${(v/1e6).toFixed(2)}T`,   dFmt: d=>(d>0?"+":"")+`${(d/1e6).toFixed(3)}T`,  dSign:1 },
 ];
 
@@ -729,6 +733,10 @@ function MarketTracker() {
           ? `/api/quote/${encodeURIComponent(item.ticker)}`
           : item.fetch==='fred3'
           ? `/api/fred3?s=${item.series.join(',')}`
+          : item.fetch==='tga'
+          ? '/api/treasury-tga'
+          : item.fetch==='netliq_daily'
+          ? '/api/netliq-daily'
           : `/api/fred/${item.series}${item.monthly?'?monthly=1':item.weekly?'?weekly=1':''}`;
         const r = await fetch(url);
         const d = await r.json();

@@ -46,8 +46,22 @@ function hyReading(v, dW, dM) {
   return [label, COLORS[sev][0], COLORS[sev][1]];
 }
 
+// TGA diario (millones USD). Un TGA que sube retira liquidez del sistema y uno
+// que baja la aporta. Umbral de ±100 mil millones en un mes: primera pasada,
+// sin calibrar (los pagos de impuestos mueven el TGA más de eso).
+const TGA_MOVE_M = 100000;
+function tgaReading(v, dW, dM) {
+  // Sin cifras en la etiqueta: Sol marca «← CAMBIO» cuando la lectura cambia
+  // de un día a otro, y la variación ya va en las columnas Δ.
+  if (v == null || dM == null) return null;
+  if (dM >= TGA_MOVE_M)  return ['TGA sube: retira liquidez', '#ffe0b2', '#bf360c'];
+  if (dM <= -TGA_MOVE_M) return ['TGA baja: aporta liquidez', '#c8e6c9', '#1b5e20'];
+  return ['TGA estable', '#f0f0f0', '#555'];
+}
+
 const STATUS = {
-  vix:        v => v<15?['Complacencia','#c8e6c9','#1b5e20']:v<20?['Calma','#dcedc8','#33691e']:v<25?['Cautela','#fff9c4','#e65100']:v<35?['Estrés','#ffe0b2','#bf360c']:['Pánico','#ffcdd2','#b71c1c'],
+  tga:        tgaReading,
+  vix:       v => v<15?['Complacencia','#c8e6c9','#1b5e20']:v<20?['Calma','#dcedc8','#33691e']:v<25?['Cautela','#fff9c4','#e65100']:v<35?['Estrés','#ffe0b2','#bf360c']:['Pánico','#ffcdd2','#b71c1c'],
   hy_spread:  hyReading,
   ig_spread:  v => { const b=v*100; return b<80?['Muy comprimido','#c8e6c9','#1b5e20']:b<130?['Normal','#f0f0f0','#555']:b<200?['Stress leve','#ffe0b2','#bf360c']:['Stress elevado','#ffcdd2','#b71c1c']; },
   curve_pct:  v => v>1?['Empinada – expansión','#c8e6c9','#1b5e20']:v>0?['Normal','#f0f0f0','#555']:v>-0.5?['Aplanada','#fff9c4','#e65100']:v>-1?['Invertida – ciclo tardío','#ffe0b2','#bf360c']:['Invertida – riesgo recesión','#ffcdd2','#b71c1c'],
@@ -101,5 +115,5 @@ function computeUraniumScore(rows) {
 
 // Export CommonJS opcional — mismo patrón que shared/flow-score.js.
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { STATUS, computeUraniumScore, HY_LEVEL_BPS, HY_MOVE_BPS };
+  module.exports = { STATUS, computeUraniumScore, HY_LEVEL_BPS, HY_MOVE_BPS, TGA_MOVE_M };
 }
