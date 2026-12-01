@@ -216,6 +216,18 @@ jobs:
         working-directory: ${{ github.workspace }}
         continue-on-error: true
 
+      # Step 9e2b -- Aviso de cruce del cero de la curva (2026-12-01): 10Y-2Y y
+      # 10Y-3M de FRED; avisa una vez al invertirse y otra al salir de la
+      # inversion. Estado en docs/data/curve_cross_state.json.
+      - name: Run pipeline - Step 9e2b Yield curve zero-cross alert
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/curve_cross_alert.py
+        working-directory: ${{ github.workspace }}
+        continue-on-error: true
+
       # Step 9e3 -- GEX DIY (2026-10-08): gamma flip de SPX/QQQ en casa
       # (yfinance + Black-Scholes), sustituye a ZeroGEX tras la calibracion
       # de Fase 2 (wiki/PREREGISTRO_GEX_ZEROGEX_V1.md, enmienda 2026-10-08).

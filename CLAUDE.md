@@ -9175,7 +9175,12 @@ snapshot macro → Sol).
 - **Dirección** con la variación a 1 mes (`CURVE_MOVE_BPS` = 15 pb ≈ percentil 75 del cambio mensual del 10Y-2Y
   desde 2010, ≈ p55 en el 10Y-3M; sin calibrar): «aplanándose» o «empinándose», y «re-empinándose desde inversión» si
   la curva está o estaba por debajo de 0. Aplanarse y re-empinarse desde inversión suben un escalón el color.
-- Sin aviso de Telegram. El MacroScore no cambia.
+- El MacroScore no cambia.
+- **Aviso de Telegram al cruzar el cero** (`scripts/curve_cross_alert.py`, Step 9e2b, `continue-on-error`): 10Y-2Y y
+  10Y-3M de FRED, un aviso al invertirse y otro al salir de la inversión. Estado en `docs/data/curve_cross_state.json`
+  (sembrado el 2026-12-01 con ambas en positivo); la primera ejecución sin estado no avisa; 0,00 exacto no cambia el
+  signo; si el envío falla no se guarda y se reintenta. Sin filtro de ruido: si oscila alrededor de 0, avisa en cada
+  cruce.
 
 ---
 
