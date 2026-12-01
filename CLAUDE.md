@@ -9217,10 +9217,16 @@ FRED publica BAMLH0A0HYM2 con ~1 día hábil de retraso (el viernes llega el lun
 **Fallo de unidades encontrado y corregido en lo vivo:** `RRPONTSYD` viene de FRED en **miles de millones** y la
 liquidez neta lo restaba como millones (WALCL y TGA sí están en millones). Hoy el repo inverso está en ~0,3 mil
 millones y el error es despreciable, pero en 2022-2023 llegó a 2,55 billones: la liquidez neta histórica sale inflada
-en esa cantidad. Corregido en `/api/fred3` (servidor) y en `market_daily_snapshot.js`.
-**Sin corregir (pendiente de decisión):** `backtest/src/processors/alignment.py` (`macro_weekly.parquet` → MacroScore
-histórico, régimen, componente A del PCS en el backtest, Cava `netliq_d4w/d8w`, confluencia A2). Corregirlo cambia la
-historia de esos indicadores.
+en esa cantidad. Corregido en `/api/fred3` (servidor), en `market_daily_snapshot.js` y, a petición del usuario, en el
+backtest (`backtest/src/processors/alignment.py`, `RRPONTSYD × 1000`; `series.yaml` documenta las unidades).
+**Efecto en el backtest** (simulado sobre los parquets del 30-nov, modo A): el régimen actual no cambia (Transición) ni
+las últimas 7 semanas; cambian 91 de 1 144 semanas, casi todas de 2021-2024; semanas Risk-OFF 88 → 73, Bull Maduro
+535 → 557. Se regenera solo en el siguiente pipeline (`main.py` reconstruye `macro_weekly.parquet` y `main_macro.py`
+el MacroScore). Heredan el cambio la confluencia A2 y el `netliq_d4w/d8w` histórico de Cava; los umbrales de Cava
+(`NETLIQ_MOVE_SIGNIFICANT`, percentiles de `cava_mapping.py`) se calibraron con la serie errónea y no se han
+recalibrado. Los estudios ya cerrados que usaron esa liquidez (Prueba 1C de Cava, confluencia sectorial) no se han
+repetido. Las 25 pruebas que fallaban en `backtest/tests` (comparan con fotos antiguas de la app) siguen siendo las
+mismas 25.
 
 **Piezas:**
 - `shared/treasury-tga.js` (usado por servidor y captura): `fetchTgaDaily`, `buildDailyNetLiq`

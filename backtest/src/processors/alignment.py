@@ -186,8 +186,13 @@ def build_macro_weekly(
         logger.warning("  macro_weekly: RRPONTSYD no disponible, NetLiq será NaN")
         macro_w["RRPONTSYD"] = float("nan")
 
-    # ── Net Liquidity: WALCL - RRPONTSYD - WTREGEN (todo en USD millions) ────
-    macro_w["NetLiq"] = macro_w["WALCL"] - macro_w["RRPONTSYD"] - macro_w["WTREGEN"]
+    # ── Net Liquidity: WALCL - RRPONTSYD - WTREGEN, en USD millions ──────────
+    # WALCL y WTREGEN vienen de FRED en millones, pero RRPONTSYD en MILES DE
+    # MILLONES: se multiplica por 1000. Hasta 2026-12-01 se restaba sin
+    # convertir y la NetLiq de 2021-2024 salía inflada hasta 2,55 billones
+    # (pico del repo inverso, 30-dic-2022). Mismo factor que
+    # shared/treasury-tga.js (RRP_BILLIONS_TO_MILLIONS).
+    macro_w["NetLiq"] = macro_w["WALCL"] - macro_w["RRPONTSYD"] * 1000 - macro_w["WTREGEN"]
 
     out = processed_dir / "macro_weekly.parquet"
     macro_w.to_parquet(out, index=True)

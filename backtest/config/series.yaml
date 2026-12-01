@@ -119,7 +119,7 @@ fred:
       units: "percent"
     - series_id: "RRPONTSYD"
       name: "Overnight Reverse Repo (ON RRP)"
-      units: "millions_usd"
+      units: "billions_usd"   # FRED lo publica en miles de millones; NetLiq lo multiplica por 1000
       effective_start: "2013-01-01"
       note: "Facilidad experimental pre-2013: datos esporadicos (uso real desde 2013). Cobertura diaria desde effective_start ~99.6%."
 
@@ -144,10 +144,10 @@ fred:
       note: "Sujeto a revisiones retroactivas (look-ahead bias menor)"
 
 # ── Net Liquidity (calculada) ─────────────────────────────────────────────────
-# NetLiq = WALCL - RRPONTSYD - WTREGEN  (todo en USD millions)
+# NetLiq = WALCL - RRPONTSYD×1000 - WTREGEN  (USD millions; RRPONTSYD viene en miles de millones)
 # Se añade como columna derivada en macro_weekly.parquet
 derived:
   net_liquidity:
-    formula: "WALCL - RRPONTSYD - WTREGEN"
+    formula: "WALCL - RRPONTSYD*1000 - WTREGEN"
     output_column: "NetLiq"
     units: "millions_usd"
