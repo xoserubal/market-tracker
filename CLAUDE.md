@@ -9165,6 +9165,12 @@ Con los 3 años que FRED sirve de esta serie (licencia ICE), mediana 302 pb y 34
 - `hy_spread_report.py`: el mensaje muestra la zona de la tesis y, aparte, la «escala general del Market Tracker» (copia Python de `HY_LEVEL_BPS`/`HY_MOVE_BPS` — mantener sincronizadas); historia de 30 observaciones para el Δ 1M.
 - No se tocan: MacroScore/backtest, `duration_monitor.py` (300 sigue siendo su disparador), Cava, filtros de `rotacion.html`. La IG (`ig_spread`) sigue sin dirección; no se revisó.
 
+### Fecha del dato en la tabla macro de `index.html` (2026-12-01)
+
+Bajo cada valor, en pequeño, la fecha del dato (`macroDataDate()`): `asOf` para Yahoo y `date` para FRED/Tesoro; mes y
+año en las series mensuales; fecha completa en el tooltip y en el export a LLM. La celda vacía dice «sin datos» (antes
+«sin clave FRED», que confundía cuando fallaba cualquier otra cosa).
+
 ### Curva de tipos: misma escala que el MacroScore + dirección (2026-12-01)
 
 `shared/market-macro.js → curveReading()` (`STATUS.curve_pct`, filas 10Y-3M y 10Y-2Y de la pestaña principal y del

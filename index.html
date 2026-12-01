@@ -98,6 +98,20 @@ const MACRO_ITEMS = [
     fmt: v=>`${(v/1e6).toFixed(2)}T`,   dFmt: d=>(d>0?"+":"")+`${(d/1e6).toFixed(3)}T`,  dSign:1 },
 ];
 
+// Fecha del dato mostrado en cada indicador macro: Yahoo → asOf (última vela),
+// FRED/Tesoro → date (observación). Devuelve {short, iso} o null.
+const MESES_CORTOS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function macroDataDate(item, d) {
+  if (!d) return null;
+  const raw = item.fetch === 'yahoo' ? d.asOf : d.date;
+  if (!raw) return null;
+  const iso = String(raw).slice(0, 10);
+  const [y, m, day] = iso.split('-').map(Number);
+  if (!y || !m || !day) return null;
+  const short = item.monthly ? `${MESES_CORTOS[m-1]} ${String(y).slice(2)}` : `${day} ${MESES_CORTOS[m-1]}`;
+  return { short, iso };
+}
+
 // STATUS (clasificador de lectura macro) vive ahora en
 // shared/market-macro.js — cargado como <script> en el <head>, misma razón
 // que flow-score.js: que scripts/market_daily_snapshot.js pueda calcular la
@@ -271,7 +285,8 @@ const buildMarkdown = (macroData, rows, manualPrices, autoPrices, prevSnapshot={
     const dM6 = cur!=null&&d?.v6m!=null ? cur-d.v6m : null;
     const dY  = cur!=null&&d?.v1y!=null ? cur-d.v1y : null;
     const st  = cur!=null&&STATUS[item.type] ? STATUS[item.type](cur, dW, dM, dY) : null;
-    md += `| ${item.name} | ${item.src} | ${cur!=null?item.fmt(cur):'—'} | ${dW!=null?item.dFmt(dW):'—'} | ${dM!=null?item.dFmt(dM):'—'} | ${dM3!=null?item.dFmt(dM3):'—'} | ${dM6!=null?item.dFmt(dM6):'—'} | ${dY!=null?item.dFmt(dY):'—'} | ${st?st[0]:'—'} |\n`;
+    const ddt = macroDataDate(item, d);
+    md += `| ${item.name} | ${item.src} | ${cur!=null?item.fmt(cur)+(ddt?` (${ddt.iso})`:''):'—'} | ${dW!=null?item.dFmt(dW):'—'} | ${dM!=null?item.dFmt(dM):'—'} | ${dM3!=null?item.dFmt(dM3):'—'} | ${dM6!=null?item.dFmt(dM6):'—'} | ${dY!=null?item.dFmt(dY):'—'} | ${st?st[0]:'—'} |\n`;
   });
   md += '\n';
 
@@ -403,7 +418,10 @@ function MacroPulse({ macroData, macroLoading }) {
                 <td style={{padding:'3px 10px',borderBottom:'1px solid #eee',color:'#222'}}>{item.name}</td>
                 <td style={{padding:'3px 5px',textAlign:'center',borderBottom:'1px solid #eee'}}>{srcBadge(item.src)}</td>
                 <td style={{padding:'3px 10px',textAlign:'right',fontWeight:600,color:'#111',borderRight:'1px solid #ddd',borderBottom:'1px solid #eee',fontFamily:'monospace',fontSize:12}}>
-                  {isLoad ? dot : cur!=null ? item.fmt(cur) : <span style={{color:'#e74c3c',fontSize:9}}>sin clave FRED</span>}
+                  {isLoad ? dot : cur!=null ? item.fmt(cur) : <span style={{color:'#e74c3c',fontSize:9}}>sin datos</span>}
+                  {!isLoad && cur!=null && (() => { const dd = macroDataDate(item, d); return dd ? (
+                    <span title={`Dato del ${dd.iso}`} style={{display:'block',fontSize:9,fontWeight:400,color:'#999',fontFamily:'inherit',lineHeight:1.1}}>{dd.short}</span>
+                  ) : null; })()}
                 </td>
                 <DC delta={item.monthly?null:dW} sign={item.dSign} />
                 <DC delta={dM}  sign={item.dSign} />
