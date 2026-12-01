@@ -4,9 +4,9 @@
 
 **Veredicto:** NO CONFIRMADO: alpha positivo pero t-stat < 1.5 (muestra pequena)
 
-- Señales COMPRA — alpha medio 13w (Modo A): +2.4%  | hit rate: +49.4%  | t-stat: 0.45
-- ROT. TEMPRANA: 40% convergen a COMPRA/ACUMULAR  | lead time mediano: 22w
-- Recession basket: alpha medio 13w en transiciones = -1.1%
+- Señales COMPRA — alpha medio 13w (Modo A): +2.3%  | hit rate: +49.2%  | t-stat: 0.43
+- ROT. TEMPRANA: 40% convergen a COMPRA/ACUMULAR  | lead time mediano: 21w
+- Recession basket: alpha medio 13w en transiciones = -0.3%
 
 ---
 
@@ -16,21 +16,21 @@
 
 | Señal | Hz | N obs | N ind. | Mean α | Median α | Std | t-stat | Hit% |
 |-------|-----|-------|--------|--------|----------|-----|--------|------|
-| COMPRA | 4w | 1187 | 18 | +1.2% | -0.1% | +10.2% | 0.48 | +48.4% |
-| COMPRA | 13w | 1152 | 18 | +2.4% | -0.1% | +22.6% | 0.45 | +49.4% |
-| COMPRA | 26w | 1130 | 18 | +4.5% | -0.8% | +41.1% | 0.46 | +46.5% |
-| ACUMULAR | 4w | 1971 | 18 | -0.1% | -0.2% | +5.3% | -0.08 | +47.1% |
-| ACUMULAR | 13w | 1958 | 18 | +0.0% | -0.6% | +11.3% | 0.02 | +44.9% |
-| ACUMULAR | 26w | 1939 | 18 | +0.0% | -1.2% | +15.7% | 0.01 | +46.1% |
+| COMPRA | 4w | 1182 | 18 | +1.0% | -0.2% | +10.4% | 0.40 | +47.5% |
+| COMPRA | 13w | 1147 | 18 | +2.3% | -0.1% | +23.0% | 0.43 | +49.2% |
+| COMPRA | 26w | 1125 | 18 | +5.1% | -0.6% | +43.0% | 0.50 | +47.4% |
+| ACUMULAR | 4w | 1984 | 18 | -0.1% | -0.2% | +5.3% | -0.06 | +47.7% |
+| ACUMULAR | 13w | 1971 | 18 | -0.0% | -0.6% | +11.2% | -0.01 | +45.0% |
+| ACUMULAR | 26w | 1952 | 18 | +0.2% | -1.0% | +15.7% | 0.05 | +46.7% |
 | ROT. TEMPRANA | 4w | 52 | 15 | -1.3% | -0.8% | +5.4% | -0.94 | +42.3% |
 | ROT. TEMPRANA | 13w | 46 | 15 | +2.4% | +2.2% | +7.1% | 1.32 | +63.0% |
 | ROT. TEMPRANA | 26w | 45 | 14 | +3.8% | +3.5% | +8.8% | 1.64 | +68.9% |
-| VIGILAR | 4w | 9563 | 19 | +0.1% | -0.1% | +5.5% | 0.08 | +48.6% |
-| VIGILAR | 13w | 9479 | 19 | +0.4% | -0.3% | +12.7% | 0.14 | +47.6% |
-| VIGILAR | 26w | 9324 | 19 | +1.2% | -0.4% | +24.5% | 0.21 | +48.0% |
-| IGNORAR | 4w | 6238 | 19 | +0.0% | +0.0% | +6.1% | 0.04 | +50.1% |
-| IGNORAR | 13w | 6205 | 19 | +0.4% | +0.1% | +11.6% | 0.15 | +50.2% |
-| IGNORAR | 26w | 6155 | 19 | +0.8% | -0.4% | +18.3% | 0.18 | +48.2% |
+| VIGILAR | 4w | 9548 | 19 | +0.1% | -0.1% | +5.5% | 0.09 | +48.6% |
+| VIGILAR | 13w | 9464 | 19 | +0.4% | -0.3% | +12.7% | 0.14 | +47.6% |
+| VIGILAR | 26w | 9309 | 19 | +1.1% | -0.5% | +24.1% | 0.19 | +47.7% |
+| IGNORAR | 4w | 6245 | 19 | +0.0% | +0.0% | +6.1% | 0.03 | +50.0% |
+| IGNORAR | 13w | 6212 | 19 | +0.4% | +0.1% | +11.6% | 0.16 | +50.3% |
+| IGNORAR | 26w | 6162 | 19 | +0.8% | -0.4% | +18.3% | 0.19 | +48.4% |
 | ACUMULAR* | 4w | 117 | 11 | -1.9% | -1.9% | +8.0% | -0.78 | +35.9% |
 | ACUMULAR* | 13w | 117 | 11 | -4.8% | -5.3% | +13.7% | -1.17 | +29.1% |
 | ACUMULAR* | 26w | 117 | 11 | -13.4% | -13.6% | +15.0% | -2.95 | +12.8% |
@@ -39,24 +39,24 @@
 
 | Señal | Hz | N obs | N ind. | Mean α | Median α | Std | t-stat | Hit% |
 |-------|-----|-------|--------|--------|----------|-----|--------|------|
-| COMPRA | 4w | 1134 | 18 | +1.0% | -0.2% | +10.2% | 0.41 | +47.9% |
-| COMPRA | 13w | 1105 | 18 | +2.2% | -0.1% | +22.7% | 0.40 | +48.9% |
-| COMPRA | 26w | 1099 | 18 | +4.1% | -0.9% | +41.1% | 0.42 | +46.3% |
-| ACUMULAR | 4w | 1945 | 18 | -0.0% | -0.1% | +5.2% | -0.02 | +48.0% |
-| ACUMULAR | 13w | 1930 | 18 | +0.1% | -0.6% | +11.2% | 0.02 | +45.3% |
-| ACUMULAR | 26w | 1917 | 18 | -0.3% | -1.2% | +14.4% | -0.08 | +46.1% |
+| COMPRA | 4w | 1134 | 18 | +0.8% | -0.3% | +10.3% | 0.31 | +46.6% |
+| COMPRA | 13w | 1105 | 18 | +2.0% | -0.2% | +23.1% | 0.37 | +48.2% |
+| COMPRA | 26w | 1099 | 18 | +4.7% | -0.6% | +43.0% | 0.46 | +47.3% |
+| ACUMULAR | 4w | 1974 | 18 | -0.1% | -0.1% | +5.2% | -0.06 | +47.9% |
+| ACUMULAR | 13w | 1959 | 18 | -0.1% | -0.6% | +11.1% | -0.04 | +44.9% |
+| ACUMULAR | 26w | 1945 | 18 | -0.1% | -1.0% | +14.7% | -0.04 | +46.5% |
 | ROT. TEMPRANA | 4w | 53 | 15 | -0.7% | -0.6% | +6.9% | -0.41 | +43.4% |
 | ROT. TEMPRANA | 13w | 47 | 15 | +2.6% | +2.2% | +7.1% | 1.39 | +63.8% |
 | ROT. TEMPRANA | 26w | 45 | 14 | +3.8% | +3.5% | +8.8% | 1.64 | +68.9% |
-| VIGILAR | 4w | 9637 | 19 | +0.1% | -0.1% | +5.5% | 0.09 | +48.5% |
-| VIGILAR | 13w | 9549 | 19 | +0.4% | -0.3% | +12.8% | 0.15 | +47.6% |
-| VIGILAR | 26w | 9373 | 19 | +1.3% | -0.4% | +24.7% | 0.23 | +48.0% |
-| IGNORAR | 4w | 6241 | 19 | +0.0% | +0.0% | +6.1% | 0.03 | +50.0% |
-| IGNORAR | 13w | 6208 | 19 | +0.4% | +0.1% | +11.6% | 0.15 | +50.3% |
-| IGNORAR | 26w | 6158 | 19 | +0.8% | -0.4% | +18.3% | 0.19 | +48.2% |
-| ACUMULAR* | 4w | 118 | 11 | -2.0% | -2.0% | +8.1% | -0.82 | +35.6% |
-| ACUMULAR* | 13w | 118 | 11 | -5.1% | -5.4% | +13.9% | -1.21 | +28.8% |
-| ACUMULAR* | 26w | 118 | 11 | -13.6% | -13.9% | +15.1% | -2.98 | +12.7% |
+| VIGILAR | 4w | 9605 | 19 | +0.1% | -0.1% | +5.5% | 0.11 | +48.6% |
+| VIGILAR | 13w | 9517 | 19 | +0.5% | -0.3% | +12.8% | 0.16 | +47.7% |
+| VIGILAR | 26w | 9342 | 19 | +1.2% | -0.5% | +24.4% | 0.21 | +47.7% |
+| IGNORAR | 4w | 6245 | 19 | +0.0% | +0.0% | +6.1% | 0.03 | +50.0% |
+| IGNORAR | 13w | 6212 | 19 | +0.4% | +0.1% | +11.6% | 0.16 | +50.3% |
+| IGNORAR | 26w | 6162 | 19 | +0.8% | -0.4% | +18.3% | 0.19 | +48.4% |
+| ACUMULAR* | 4w | 117 | 11 | -1.9% | -1.9% | +8.0% | -0.78 | +35.9% |
+| ACUMULAR* | 13w | 117 | 11 | -4.8% | -5.3% | +13.7% | -1.17 | +29.1% |
+| ACUMULAR* | 26w | 117 | 11 | -13.4% | -13.6% | +15.0% | -2.95 | +12.8% |
 
 ---
 
@@ -64,19 +64,19 @@
 
 | Regimen | N obs | Mean α 13w | Hit% | t-stat |
 |---------|-------|------------|------|--------|
-| Bull Pleno | 247 | +9.8% | +61.5% | 0.59 |
-| Bull Maduro | 695 | +1.3% | +48.8% | 0.32 |
-| Transición | 200 | -2.3% | +39.0% | -0.92 |
-| Risk-OFF | 10 | -9.4% | +0.0% | -5.23 |
+| Bull Pleno | 233 | +10.1% | +61.4% | 0.58 |
+| Bull Maduro | 706 | +1.2% | +48.4% | 0.30 |
+| Transición | 201 | -2.3% | +39.3% | -0.87 |
+| Risk-OFF | 7 | -8.5% | +0.0% | -4.38 |
 
 ### Modo B
 
 | Regimen | N obs | Mean α 13w | Hit% | t-stat |
 |---------|-------|------------|------|--------|
-| Bull Pleno | 247 | +9.8% | +61.5% | 0.59 |
-| Bull Maduro | 652 | +0.6% | +47.1% | 0.18 |
-| Transición | 164 | -0.8% | +47.0% | -0.33 |
-| Risk-OFF | 42 | -7.4% | +9.5% | -2.84 |
+| Bull Pleno | 233 | +10.1% | +61.4% | 0.58 |
+| Bull Maduro | 666 | +0.5% | +46.8% | 0.14 |
+| Transición | 184 | -2.0% | +40.2% | -0.74 |
+| Risk-OFF | 22 | -5.3% | +18.2% | -1.93 |
 
 ---
 
@@ -84,22 +84,22 @@
 
 | Cluster | N obs | Mean α 13w | Hit% | t-stat |
 |---------|-------|------------|------|--------|
-| Growth | 177 | +13.5% | +64.4% | 0.59 |
-| Commodities | 306 | +1.3% | +44.8% | 0.16 |
-| Value/Cyclical | 428 | +0.9% | +50.2% | 0.27 |
-| Small/EM | 69 | +0.1% | +53.6% | 0.01 |
-| Defensive | 144 | -2.5% | +38.9% | -0.76 |
+| Growth | 162 | +14.5% | +64.8% | 0.59 |
+| Commodities | 312 | +1.4% | +44.2% | 0.17 |
+| Value/Cyclical | 434 | +0.8% | +50.2% | 0.26 |
+| Small/EM | 70 | +0.0% | +52.9% | 0.00 |
+| Defensive | 141 | -2.3% | +39.7% | -0.70 |
 | Duration | 28 | -3.9% | +35.7% | -0.40 |
 
 ### Modo B
 
 | Cluster | N obs | Mean α 13w | Hit% | t-stat |
 |---------|-------|------------|------|--------|
-| Growth | 177 | +13.5% | +64.4% | 0.59 |
-| Value/Cyclical | 408 | +0.8% | +49.5% | 0.24 |
-| Commodities | 287 | +0.2% | +42.5% | 0.03 |
-| Small/EM | 69 | +0.1% | +53.6% | 0.01 |
-| Defensive | 136 | -2.1% | +40.4% | -0.67 |
+| Growth | 162 | +14.5% | +64.8% | 0.59 |
+| Value/Cyclical | 414 | +0.7% | +49.3% | 0.22 |
+| Commodities | 295 | +0.1% | +42.4% | 0.01 |
+| Small/EM | 70 | +0.0% | +52.9% | 0.00 |
+| Defensive | 136 | -2.4% | +38.2% | -0.72 |
 | Duration | 28 | -3.9% | +35.7% | -0.40 |
 
 ---
@@ -108,14 +108,14 @@
 
 Total ROT. TEMPRANA emitidas: **149** (ambos modos)
 
-- Convergieron a COMPRA/ACUMULAR: **59** (40%)
-- Lead time (semanas): media=20.8  mediana=22  IQR=[10, 39]
+- Convergieron a COMPRA/ACUMULAR: **60** (40%)
+- Lead time (semanas): media=19.2  mediana=21  IQR=[8, 39]
 - Convergencia por señal:
-  - ACUMULAR: 33
+  - ACUMULAR: 34
   - COMPRA: 26
 
 **Alpha 13w desde ROT. TEMPRANA:** +2.5%  | n=93
-**Alpha 13w desde señal convencional (convergencia):** +1.3%  | n=42
+**Alpha 13w desde señal convencional (convergencia):** +1.4%  | n=42
 
 ---
 
@@ -126,32 +126,32 @@ Transiciones a Risk-OFF/Capitulacion detectadas: **14**
 | Fecha | Anterior → Nuevo | INFL | α4w | α13w | α26w |
 |-------|-----------------|------|-----|------|------|
 | 2008-09-26 | Transición → Risk-OFF | no | +10.1% | +20.2% | +18.7% |
-| 2018-12-28 | Transición → Risk-OFF | no | -1.9% | -6.0% | -5.0% |
+| 2022-05-06 | Transición → Risk-OFF | SI | -2.3% | +1.0% | +9.1% |
 | 2022-11-11 | Transición → Risk-OFF | no | +2.0% | -7.8% | -5.4% |
 | 2023-02-10 | Transición → Risk-OFF | no | +1.1% | +2.6% | -9.1% |
-| 2023-07-07 | Transición → Risk-OFF | no | +1.7% | -5.5% | -5.2% |
+| 2023-10-20 | Transición → Risk-OFF | no | -4.3% | -9.7% | -13.5% |
 | 2008-09-26 | Transición → Risk-OFF | no | +10.1% | +20.2% | +18.7% |
-| 2018-12-28 | Transición → Risk-OFF | no | -1.9% | -6.0% | -5.0% |
+| 2022-05-06 | Transición → Risk-OFF | SI | -2.3% | +1.0% | +9.1% |
 | 2022-11-11 | Transición → Risk-OFF | no | +2.0% | -7.8% | -5.4% |
 | 2023-02-10 | Transición → Risk-OFF | no | +1.1% | +2.6% | -9.1% |
-| 2023-07-07 | Transición → Risk-OFF | no | +1.7% | -5.5% | -5.2% |
-| 2024-01-12 | Transición → Risk-OFF | no | -5.6% | -13.8% | -19.3% |
-| 2024-04-12 | Transición → Risk-OFF | no | +5.0% | -4.5% | -1.9% |
+| 2023-10-20 | Transición → Risk-OFF | no | -4.3% | -9.7% | -13.5% |
+| 2024-04-19 | Transición → Risk-OFF | no | -3.3% | -6.9% | -11.8% |
 | 2024-07-26 | Transición → Risk-OFF | no | +1.3% | -7.4% | -16.8% |
-| 2025-10-10 | Transición → Risk-OFF | no | -3.5% | +2.6% | +3.9% |
+| 2024-10-11 | Transición → Risk-OFF | no | -4.7% | -9.8% | +8.4% |
+| 2025-10-31 | Transición → Risk-OFF | no | +4.5% | +7.3% | — |
 
-**Alpha 13w basket completo:** -1.1%  n=14
-**Alpha 13w regimen deflacionario:** -1.1%  n=14
-**Alpha 13w regimen inflacionario:** —  n=0
-**Falsos positivos (basket underperforma SPY en 4w):** 4/14 (29%)
+**Alpha 13w basket completo:** -0.3%  n=14
+**Alpha 13w regimen deflacionario:** -0.5%  n=12
+**Alpha 13w regimen inflacionario:** +1.0%  n=2
+**Falsos positivos (basket underperforma SPY en 4w):** 6/14 (43%)
 
 ---
 
 ## Sección 6 — Modo A vs Modo B (2023-04-18 en adelante)
 
-- COMPRA: Modo A α13w=+0.2%  Modo B α13w=-4.1%  nA=219  nB=152
-- ACUMULAR: Modo A α13w=-1.8%  Modo B α13w=-1.9%  nA=339  nB=309
-- VIGILAR: Modo A α13w=+0.4%  Modo B α13w=+0.6%  nA=2513  nB=2602
+- COMPRA: Modo A α13w=+1.2%  Modo B α13w=-3.7%  nA=229  nB=170
+- ACUMULAR: Modo A α13w=-1.2%  Modo B α13w=-2.0%  nA=363  nB=349
+- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2484  nB=2556
 
 ---
 
@@ -168,9 +168,9 @@ Transiciones a Risk-OFF/Capitulacion detectadas: **14**
 
 ## Conclusiones
 
-**¿Las señales COMPRA dan alpha?**  Alpha medio 13w = +2.4%, hit rate = +49.4%, t-stat = 0.45. NO CONFIRMADO: alpha positivo pero t-stat < 1.5 (muestra pequena).
+**¿Las señales COMPRA dan alpha?**  Alpha medio 13w = +2.3%, hit rate = +49.2%, t-stat = 0.43. NO CONFIRMADO: alpha positivo pero t-stat < 1.5 (muestra pequena).
 
 **¿ROT. TEMPRANA adelanta?**  DEBIL — solo 40% convergen.
 
-**¿El framework detecta crisis?**  NO — alpha medio negativo (-1.1% a 13w en transiciones).
+**¿El framework detecta crisis?**  NO — alpha medio negativo (-0.3% a 13w en transiciones).
 
