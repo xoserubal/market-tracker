@@ -59,12 +59,45 @@ function tgaReading(v, dW, dM) {
   return ['TGA estable', '#f0f0f0', '#555'];
 }
 
+// ── Curva de tipos (10Y-3M y 10Y-2Y), 2026-12-01 ─────────────────────────
+// NIVEL con los cortes del MacroScore (rotacion.html y
+// backtest/src/macro/components.py: ±25 / ±75 pb). Antes esta pestaña llamaba
+// «Normal» a todo 0..+100 pb y «Aplanada» solo a valores negativos: una curva
+// en +19 pb salía «Normal». DIRECCIÓN con la variación a 1 mes, como el HY:
+// ±15 pb ≈ percentil 75 del cambio mensual del 10Y-2Y desde 2010 (≈ p55 en el
+// 10Y-3M); primera pasada, sin calibrar contra nada. Aplanarse sube un escalón
+// el color; re-empinarse desde la inversión también (señal clásica previa a
+// una recesión, la misma que penaliza el MacroScore).
+const CURVE_LEVEL_PCT = { steep: 0.75, normal: 0.25, flat: -0.25, inverted: -0.75 };
+const CURVE_MOVE_BPS  = 15;
+
+function curveReading(v, dW, dM) {
+  if (v == null) return null;
+  const lvl = v > CURVE_LEVEL_PCT.steep    ? ['Empinada', 0]
+            : v > CURVE_LEVEL_PCT.normal   ? ['Normal', 1]
+            : v > CURVE_LEVEL_PCT.flat     ? ['Plana', 2]
+            : v > CURVE_LEVEL_PCT.inverted ? ['Invertida', 3]
+            :                                ['Inversión profunda', 4];
+  const mBps = dM != null ? dM * 100 : null;
+  let dir = null, bump = 0;
+  if (mBps != null && mBps <= -CURVE_MOVE_BPS) { dir = 'aplanándose'; bump = 1; }
+  else if (mBps != null && mBps >= CURVE_MOVE_BPS) {
+    const wasInverted = v < 0 || (v - dM) < 0;
+    dir = wasInverted ? 're-empinándose desde inversión' : 'empinándose';
+    bump = wasInverted ? 1 : 0;
+  }
+  const label = dir ? `${lvl[0]} · ${dir} (${mBps > 0 ? '+' : ''}${Math.round(mBps)} pb 1M)` : lvl[0];
+  const sev = Math.min(4, lvl[1] + bump);
+  const COLORS = [['#c8e6c9','#1b5e20'], ['#f0f0f0','#555'], ['#fff9c4','#e65100'], ['#ffe0b2','#bf360c'], ['#ffcdd2','#b71c1c']];
+  return [label, COLORS[sev][0], COLORS[sev][1]];
+}
+
 const STATUS = {
   tga:        tgaReading,
   vix:       v => v<15?['Complacencia','#c8e6c9','#1b5e20']:v<20?['Calma','#dcedc8','#33691e']:v<25?['Cautela','#fff9c4','#e65100']:v<35?['Estrés','#ffe0b2','#bf360c']:['Pánico','#ffcdd2','#b71c1c'],
   hy_spread:  hyReading,
   ig_spread:  v => { const b=v*100; return b<80?['Muy comprimido','#c8e6c9','#1b5e20']:b<130?['Normal','#f0f0f0','#555']:b<200?['Stress leve','#ffe0b2','#bf360c']:['Stress elevado','#ffcdd2','#b71c1c']; },
-  curve_pct:  v => v>1?['Empinada – expansión','#c8e6c9','#1b5e20']:v>0?['Normal','#f0f0f0','#555']:v>-0.5?['Aplanada','#fff9c4','#e65100']:v>-1?['Invertida – ciclo tardío','#ffe0b2','#bf360c']:['Invertida – riesgo recesión','#ffcdd2','#b71c1c'],
+  curve_pct:  curveReading,
   pmi:        v => v>103?['Expansión fuerte','#c8e6c9','#1b5e20']:v>100?['Expansión','#dcedc8','#33691e']:v>=98?['Contracción leve','#fff9c4','#e65100']:['Contracción','#ffcdd2','#b71c1c'],
   breakeven:  v => v<2?['Riesgo deflación','#e3f2fd','#1565c0']:v<2.5?['Inflación controlada','#c8e6c9','#1b5e20']:v<3?['Inflación elevada','#ffe0b2','#bf360c']:['Riesgo stagflación','#ffcdd2','#b71c1c'],
   net_liq:    v => v>7e6?['Liquidez abundante','#c8e6c9','#1b5e20']:v>5.5e6?['Liquidez normal','#f0f0f0','#555']:v>4e6?['Liquidez ajustada','#ffe0b2','#bf360c']:['Liquidez restringida','#ffcdd2','#b71c1c'],
@@ -115,5 +148,5 @@ function computeUraniumScore(rows) {
 
 // Export CommonJS opcional — mismo patrón que shared/flow-score.js.
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { STATUS, computeUraniumScore, HY_LEVEL_BPS, HY_MOVE_BPS, TGA_MOVE_M };
+  module.exports = { STATUS, computeUraniumScore, HY_LEVEL_BPS, HY_MOVE_BPS, TGA_MOVE_M, CURVE_LEVEL_PCT, CURVE_MOVE_BPS };
 }

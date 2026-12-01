@@ -9165,6 +9165,18 @@ Con los 3 años que FRED sirve de esta serie (licencia ICE), mediana 302 pb y 34
 - `hy_spread_report.py`: el mensaje muestra la zona de la tesis y, aparte, la «escala general del Market Tracker» (copia Python de `HY_LEVEL_BPS`/`HY_MOVE_BPS` — mantener sincronizadas); historia de 30 observaciones para el Δ 1M.
 - No se tocan: MacroScore/backtest, `duration_monitor.py` (300 sigue siendo su disparador), Cava, filtros de `rotacion.html`. La IG (`ig_spread`) sigue sin dirección; no se revisó.
 
+### Curva de tipos: misma escala que el MacroScore + dirección (2026-12-01)
+
+`shared/market-macro.js → curveReading()` (`STATUS.curve_pct`, filas 10Y-3M y 10Y-2Y de la pestaña principal y del
+snapshot macro → Sol).
+- **Nivel:** cortes del MacroScore, los mismos de la etiqueta de `rotacion.html` (`CURVE_LEVEL_PCT`): > +75 pb
+  Empinada · +25/+75 Normal · ±25 Plana · −25/−75 Invertida · < −75 Inversión profunda. Antes todo 0..+100 pb era
+  «Normal» y «Aplanada» solo existía en negativo: el 10Y-2Y salía «Normal» en +19 pb tras caer 28 pb en 3 meses.
+- **Dirección** con la variación a 1 mes (`CURVE_MOVE_BPS` = 15 pb ≈ percentil 75 del cambio mensual del 10Y-2Y
+  desde 2010, ≈ p55 en el 10Y-3M; sin calibrar): «aplanándose» o «empinándose», y «re-empinándose desde inversión» si
+  la curva está o estaba por debajo de 0. Aplanarse y re-empinarse desde inversión suben un escalón el color.
+- Sin aviso de Telegram. El MacroScore no cambia.
+
 ---
 
 ## Estimación del HY spread antes de que lo publique FRED (implementado 2026-11-23)
