@@ -9407,6 +9407,15 @@ amplitud correlaciona 0,79 con la propia aceleración del ETF: repite lo que ya 
 - El motor de Cava se clonó en `/home/user/cava-decision-engine`. `cava_test_1c.py` incluía el día t en la volatilidad
   posterior; el nuevo script mide desde t+1.
 
+**Pánico con crédito sano — preregistro en BORRADOR (2026-12-01, nada ejecutado).**
+`wiki/PREREGISTRO_PANICO_CREDITO_SANO_V1.md`, código en `research/panic_credit_v1/`.
+- Pregunta: tras días de pánico (RV10 del S&P ≥ p90 de 5 años), ¿la caída posterior a 21 sesiones es menor con el crédito
+  sano (Baa−Aaa por debajo de su p80 de 5 años) que tensionado? Nace del caso de noviembre de 2026.
+- Crédito con Baa−Aaa de Moody's porque FRED solo sirve 3 años del HY. Con el HY correlaciona 0,39 en nivel y 0,67 en
+  cambios.
+- Confirmación en 1934-1985 (67 episodios, 23 con crédito no sano): nunca usado por el proyecto. 1986-2026 es réplica.
+- `counts.py` solo cuenta episodios con datos pasados. Pendiente: EMI (2 puntos) y aceptar 1934-1985; luego firmar.
+
 **Flow Score negativo — diagnóstico y preregistro en borrador (2026-11-18, nada ejecutado).**
 - Diagnóstico: `wiki/DIAGNOSTICO_FLOW_NEGATIVO_V1.md`. Borrador sin firmar, en dos etapas (caracterización en
   desarrollo + valor incremental frente a los retornos de 5/21 sesiones): `wiki/PREREGISTRO_FLOW_NEGATIVO_V1.md`.
