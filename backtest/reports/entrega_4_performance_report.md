@@ -5,7 +5,7 @@
 **Veredicto:** NO CONFIRMADO: alpha positivo pero t-stat < 1.5 (muestra pequena)
 
 - Señales COMPRA — alpha medio 13w (Modo A): +2.3%  | hit rate: +49.2%  | t-stat: 0.43
-- ROT. TEMPRANA: 40% convergen a COMPRA/ACUMULAR  | lead time mediano: 21w
+- ROT. TEMPRANA: 41% convergen a COMPRA/ACUMULAR  | lead time mediano: 21w
 - Recession basket: alpha medio 13w en transiciones = -0.3%
 
 ---
@@ -108,11 +108,11 @@
 
 Total ROT. TEMPRANA emitidas: **149** (ambos modos)
 
-- Convergieron a COMPRA/ACUMULAR: **60** (40%)
-- Lead time (semanas): media=19.2  mediana=21  IQR=[8, 39]
+- Convergieron a COMPRA/ACUMULAR: **61** (41%)
+- Lead time (semanas): media=19.0  mediana=21  IQR=[7, 39]
 - Convergencia por señal:
   - ACUMULAR: 34
-  - COMPRA: 26
+  - COMPRA: 27
 
 **Alpha 13w desde ROT. TEMPRANA:** +2.5%  | n=93
 **Alpha 13w desde señal convencional (convergencia):** +1.4%  | n=42
@@ -149,9 +149,9 @@ Transiciones a Risk-OFF/Capitulacion detectadas: **14**
 
 ## Sección 6 — Modo A vs Modo B (2023-04-18 en adelante)
 
-- COMPRA: Modo A α13w=+1.2%  Modo B α13w=-3.7%  nA=229  nB=170
-- ACUMULAR: Modo A α13w=-1.2%  Modo B α13w=-2.0%  nA=363  nB=349
-- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2484  nB=2556
+- COMPRA: Modo A α13w=+1.2%  Modo B α13w=-3.7%  nA=231  nB=172
+- ACUMULAR: Modo A α13w=-1.2%  Modo B α13w=-2.0%  nA=362  nB=348
+- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2493  nB=2565
 
 ---
 
@@ -170,7 +170,7 @@ Transiciones a Risk-OFF/Capitulacion detectadas: **14**
 
 **¿Las señales COMPRA dan alpha?**  Alpha medio 13w = +2.3%, hit rate = +49.2%, t-stat = 0.43. NO CONFIRMADO: alpha positivo pero t-stat < 1.5 (muestra pequena).
 
-**¿ROT. TEMPRANA adelanta?**  DEBIL — solo 40% convergen.
+**¿ROT. TEMPRANA adelanta?**  DEBIL — solo 41% convergen.
 
 **¿El framework detecta crisis?**  NO — alpha medio negativo (-0.3% a 13w en transiciones).
 
