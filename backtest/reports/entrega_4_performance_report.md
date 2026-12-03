@@ -151,7 +151,7 @@ Transiciones a Risk-OFF/Capitulacion detectadas: **14**
 
 - COMPRA: Modo A α13w=+1.2%  Modo B α13w=-3.7%  nA=231  nB=172
 - ACUMULAR: Modo A α13w=-1.2%  Modo B α13w=-2.0%  nA=362  nB=348
-- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2493  nB=2565
+- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2495  nB=2567
 
 ---
 
