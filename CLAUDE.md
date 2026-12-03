@@ -4573,6 +4573,16 @@ El monitor avisó el 2026-11-20 (45 cierres, 45 eventos). Dos cambios:
 - P2 sigue sin lectura válida: faltan las filas del día de ruptura en los cierres pasados y, en las carteras de Grok,
   el control ya no es la regla real (brazo D en producción desde el 22-sep).
 
+### Lectura de P1B (2026-12-03): NO cumple el §5
+
+El monitor avisó con 60 eventos maduros. `--report`: Spearman(`w1_ret_5d`, `ret_21d`) = −0,098 (IC 95 % por
+bootstrap −0,35 a +0,17), por debajo del |ρ| ≥ 0,15 exigido. Solo 2 meses computables (hacen falta 3) y con signo
+opuesto (sep −0,27, oct +0,13). Secundarios, sin autoridad: `ret_10d` −0,23 (p 0,08); cuartiles no monótonos (el más
+extendido −12,9 % de media, pero el menos extendido −5,3 %); `extension_risk` n=37, ρ +0,08. Muestra: 28 MIMO, 23 Cava,
+un solo régimen (sep-oct bajista). H7 no soportada en V1: no hay base para diseñar `ENTRY_TIMING_V2`. El script sigue
+capturando (no cuesta nada), pero sin la selección por IA los eventos nuevos son casi solo de Cava; una segunda lectura
+necesitaría preregistro propio.
+
 ## Situaciones Especiales — condición de precio (implementado 2026-08-30)
 
 Origen: el usuario intentó crear por nota de voz en Telegram *"avisar si TNZ
