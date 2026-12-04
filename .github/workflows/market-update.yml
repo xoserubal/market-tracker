@@ -421,6 +421,8 @@ jobs:
       - name: Run pipeline - Step 9g3 Market analysis LLM (Sol, GPT-5.6)
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/market_analysis_llm.py --apply
         working-directory: ${{ github.workspace }}
         continue-on-error: true

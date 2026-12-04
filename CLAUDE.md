@@ -8871,6 +8871,18 @@ Días sin análisis LLM entre semana (09-22, 09-23, 09-29, 10-06, 10-08): la pri
 
 ---
 
+## Sol sin crédito en OpenRouter: dos días perdidos y aviso de fallo (2026-12-04)
+
+- **Qué pasó:** el 2 y el 3-dic Sol no generó informe. OpenRouter devolvió `402` porque el saldo no cubría el coste
+  máximo posible de la llamada (≈0,25 $ con `MAX_TOKENS=24000`). El paso tiene `continue-on-error` y los runs salieron en
+  verde, así que nadie se enteró. El usuario recargó crédito y los dos días se recuperaron con `sol-recover.yml`.
+- **Aviso:** `market_analysis_llm.py` manda un Telegram si falla con `--apply` (excepción o código distinto de 0), con el
+  motivo legible (`describe_failure`: 402 sin crédito, 401 clave, 429 límite) y cómo recuperar el día. El aviso nunca
+  lanza ni tapa el fallo original; la excepción se relanza. Los dos workflows pasan `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`
+  al paso de Sol.
+- Comparten ese crédito Mirror Espejo (Grok) y el parser en lenguaje natural de `/kalert` (Haiku); sin saldo, también
+  fallan.
+
 ## GEX: se descarta ZeroGEX, se implementa el DIY — Fase 3 (implementado 2026-10-08)
 
 Decisión del usuario (opción (a) del preregistro §2.3/§7): cancelar ZeroGEX y usar el

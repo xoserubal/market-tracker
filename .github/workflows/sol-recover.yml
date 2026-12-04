@@ -35,6 +35,8 @@ jobs:
       - name: Sol con fecha forzada
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TARGET_DATE: ${{ inputs.date }}
         run: python scripts/market_analysis_llm.py --apply --force --date="$TARGET_DATE"
 
