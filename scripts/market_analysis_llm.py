@@ -63,7 +63,9 @@ en producción.
 """
 from __future__ import annotations
 
+import html
 import json
+import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -755,6 +757,39 @@ def print_report():
         print(f"  {r['date']}: régimen={regime}, {n_signals} señales, ${r.get('cost_usd', 0):.4f}")
 
 
+def describe_failure(exc: BaseException) -> str:
+    """Motivo legible de un fallo de Sol. El 402 de OpenRouter (sin crédito) dejó a
+    Sol sin informe el 2 y el 3-dic-2026 sin que nadie lo viera: el paso del
+    pipeline tiene continue-on-error y el run salía en verde."""
+    text = f"{type(exc).__name__}: {exc}"
+    status = getattr(exc, "status_code", None)
+    if status == 402 or "Error code: 402" in text:
+        return "OpenRouter sin crédito suficiente (402). Recarga en openrouter.ai → Credits."
+    if status == 401 or "Error code: 401" in text:
+        return "OpenRouter rechaza la clave (401). Revisa el secret OPENROUTER_API_KEY."
+    if status == 429 or "Error code: 429" in text:
+        return "OpenRouter limita las peticiones (429). Suele pasar solo; si se repite, revisa el plan."
+    return text[:300]
+
+
+def notify_failure(reason: str, day: str) -> bool:
+    """Aviso por Telegram. Nunca lanza: si no hay secrets o falla el envío, solo lo dice."""
+    token, chat_id = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        print("Aviso de fallo no enviado: faltan TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID.")
+        return False
+    try:
+        from notify_telegram import send_telegram
+        msg = (f"⚠️ <b>Sol no ha generado el informe de {html.escape(day)}</b>\n"
+               f"{html.escape(reason)}\n"
+               f"El resto del pipeline sigue. Para recuperar el día: workflow «Sol - recuperar "
+               f"analisis de un dia» con esa fecha.")
+        return send_telegram(token, chat_id, msg)
+    except Exception as exc:  # el aviso no debe tapar el fallo original
+        print(f"Aviso de fallo no enviado: {exc}")
+        return False
+
+
 if __name__ == "__main__":
     if "--report" in sys.argv:
         print_report()
@@ -764,4 +799,16 @@ if __name__ == "__main__":
             sys.exit(f"--date inválida: {date_arg}")
         if date_arg and "--force" not in sys.argv:
             sys.exit("--date exige --force (es un modo de recuperación manual)")
-        sys.exit(run(dry_run="--apply" not in sys.argv, force="--force" in sys.argv, date_override=date_arg))
+        apply = "--apply" in sys.argv
+        try:
+            code = run(dry_run=not apply, force="--force" in sys.argv, date_override=date_arg)
+        except Exception as exc:
+            reason = describe_failure(exc)
+            print(f"Sol ha fallado: {reason}", file=sys.stderr)
+            if apply:
+                notify_failure(reason, date_arg or _today())
+            raise
+        if code != 0 and apply:
+            notify_failure(f"el script terminó con código {code} (ver el log del paso de Sol)",
+                           date_arg or _today())
+        sys.exit(code)
