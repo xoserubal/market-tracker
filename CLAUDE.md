@@ -8822,6 +8822,20 @@ yfinance 1.7.0 — CI usa 3.11, así que ojo con diferencias de pandas). `py -3.
 
 ---
 
+### Comparación de modelos para Sol: gpt-5.6-sol frente a gpt-6.2-sol (2026-12-05, rama `research/sol-model-compare-v1`)
+
+`research/sol_model_compare_v1/` (`compare.py` llama, `analyze.py` analiza, README con el informe). Mismo payload y memoria
+para los dos modelos, 2-4 dic, `reasoning_effort=high`. Gasto 1,67 $. Producción sin tocar.
+
+- **Coste real (OpenRouter `usage.cost`):** gpt-5.6-sol ≈ 0,46 $/informe; `cost_usd` registra ~0,15 (`MODEL_PRICING` 2/10
+  frente a 5/30 reales, y la entrada se cobra a la tarifa de escritura de caché, 6,25 $/M). gpt-6.2-sol ≈ 0,13 $; no está en
+  `MODEL_PRICING` (`compute_cost` da 0).
+- **Calidad:** gpt-6.2-sol igual o mejor: formato completo, 0 errores en ~55 cifras, 9/9 señales iguales al informe oficial del
+  4-dic. Recomendación: prueba en paralelo ~2 semanas antes de sustituir. Nada aplicado.
+- **Fallo encontrado (sin corregir):** al recuperar un día con `--date`, `flow_state_lib.build_context()` usa el historial
+  completo, así que la columna «Mecánico» del 2 y 3-dic se calculó con datos del 4-dic (98 y 82 de 230 filas distintas).
+  Arreglo: recortar `load_flow_history` a la fecha, como hace `compare.py`.
+
 ## Selección por IA (Grok/Mimo) APAGADA — decisión 2026-11-03
 
 **Qué se apagó:** las llamadas a modelo de `paper_trading.py` (Grok en HIGH_CONVICTION/CONFIRMED_FLOW_LEADERS/EARLY_ROTATION/MACRO_THEMATIC_BENEFICIARIES, Mimo en MIMO_SHADOW). Interruptor `AI_SELECTION_ENABLED` (`Config.ai_selection_enabled`, por defecto `true` en el código, `false` en CI vía `vars.AI_SELECTION_ENABLED || 'false'` en el Step 10 de `market-update.yml`).
