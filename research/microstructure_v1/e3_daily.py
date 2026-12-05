@@ -172,7 +172,8 @@ def _run(day, pass_name, batch, chunk):
            "baseline_days": [days[0], days[-2], len(base_days)], "universe_meta": umeta,
            "code_version": config.code_version(), "catalog_version": V1.CATALOG_VERSION,
            "params_sha256": V1.PARAMS_SHA256, "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-           "not_covered": sorted(umeta.get("not_covered", {})), "superseded": umeta.get("superseded", {})}
+           "not_covered": sorted(umeta.get("not_covered", {})), "superseded": umeta.get("superseded", {}),
+           "delisted": sorted(umeta.get("delisted", {}))}
     jlog({"event": "start", "day": day, "pass": pass_name, "code_version": rec["code_version"]})
     before = unit_bytes(m, dl_syms, days)
     events_before = sum(p.stat().st_size for p in event_store.root("cat-v1").rglob("*.parquet"))

@@ -81,3 +81,21 @@ def test_no_bars_for_uncovered_symbol_is_not_an_ordinary_no_trading_day(monkeypa
     assert r["symbol_day"]["status"] == "provider_not_covered"
     monkeypatch.setattr(event_scan.event_universe, "provider_status", lambda s: {"status": "covered"})
     assert event_scan.scan_symbol("AAPL", "2026-11-20", "full", catalog="cat-v1")["symbol_day"]["status"] == "no_data"
+
+
+def test_inactive_symbols_leave_current_universe_but_otc_stays_not_covered(monkeypatch):
+    man = {"built_utc": "x", "end_day": "2026-12-04", "files_sha256": {}, "sources": {"wikipedia": {"ndx": None}}}
+    memb = pd.DataFrame({"index": ["sp500", "sp500"], "symbol": ["AAPL", "AES"], "end_method": ["open", "open"]})
+    avail = pd.DataFrame({"symbol": ["AAPL", "AES", "GTBIF", "VAL", "SPY", "QQQ"],
+                          "status": ["covered", "provider_inactive", "provider_otc_not_covered", "provider_inactive",
+                                     "covered", "covered"],
+                          "last_daily_bar": ["2026-12-04", "2026-12-01", None, "2026-11-30", "2026-12-04", "2026-12-04"],
+                          "checked_utc": ["2026-12-05"] * 6})
+    monkeypatch.setattr(EU, "registry_available", lambda: True)
+    monkeypatch.setattr(EU, "_registry", lambda: (man, memb, pd.DataFrame(), avail))
+    monkeypatch.setattr(EU.universe, "project_us_tickers", lambda: ["VAL", "GTBIF"])
+    monkeypatch.setattr(EU, "market_tracker_us", lambda: [])
+    u = EU.current_universe()
+    assert set(u["symbols"]) == {"AAPL", "GTBIF", "SPY", "QQQ"}
+    assert set(u["delisted"]) == {"AES", "VAL"} and u["delisted"]["AES"]["last_daily_bar"] == "2026-12-01"
+    assert u["not_covered"] == {"GTBIF": "provider_otc_not_covered"}

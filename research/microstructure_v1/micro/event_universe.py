@@ -125,10 +125,19 @@ def current_universe(use_registry: bool = True, day: str = None) -> dict:
             add(out, tag)
         add(CONTEXT, "context")
         av = avail.set_index("symbol")
+        # Alpaca «inactive» = el valor dejó de cotizar (opa, fusión, exclusión). Sale del universo actual y queda en
+        # `delisted` (2026-12-05: AES, TECH, VAL). Los OTC y los no encontrados siguen como «no cubiertos».
+        delisted = {}
+        for s in sorted(src):
+            if s in av.index and av.loc[s, "status"] == "provider_inactive":
+                lb = av.loc[s, "last_daily_bar"]
+                delisted[s] = {"sources": src.pop(s), "last_daily_bar": None if pd.isna(lb) else lb,
+                               "checked_utc": av.loc[s, "checked_utc"]}
         not_cov = {s: (av.loc[s, "status"] if s in av.index else "not_checked") for s in src}
         not_cov = {s: st for s, st in not_cov.items() if st != "covered"}
         meta = {"registry": {"built_utc": man["built_utc"], "end_day": man["end_day"], "files_sha256": man["files_sha256"],
-                             "sources": man["sources"]}, "superseded": superseded, "not_covered": not_cov}
+                             "sources": man["sources"]}, "superseded": superseded, "not_covered": not_cov,
+                "delisted": delisted}
         ndx_meta = {"source": "wikipedia revisions (universe_registry)", "fetched": man["sources"]["wikipedia"].get("ndx")}
     else:
         add(sp500_current(), "sp500")

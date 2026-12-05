@@ -7125,6 +7125,18 @@ que leer el fichero entero.
     - la fase 1 sale con código ≠ 0 si alguna entidad falla;
     - la fase 2 solo cuenta como error las entidades sin ninguna ejecución correcta.
   - La tarea usa 2 trabajadores en vez de 3. El segundo intento tardó 21 min en total.
+- **Informe del piloto E3 (2026-12-05):**
+  - Las 9 jornadas sin fallos, 37-72 min, ~31 peticiones y ~11 MB al día; los retrasos solo por el PC apagado.
+  - **Valores que dejan de cotizar:** `event_universe.current_universe()` saca del universo actual los que Alpaca da
+    como `inactive` y los anota en `delisted` (y en el registro diario de `e3_daily`). Los OTC siguen como «no
+    cubiertos». Primeros: AES y TECH (S&P 500) y VAL (proyecto). U1 refrescado ese día: el universo pasa de 619 a 616.
+    VAL (sin posiciones abiertas) también se quitó de `portfolio.json`, `docs/data/universe.json` y
+    `individual_stocks.yaml`; `test_universe_integrity.py` lo cuenta ya como retirado.
+  - **Media sesión del 27-nov (35 alertas C1, frente a 0 en los viernes de Thanksgiving de 2016-2020):** es real.
+    Repunte de los últimos 10 minutos (QQQ +0,75 %, SMH +1,82 %, volumen ×4 tras una hora plana), 33 de 35 al alza,
+    casi todo semiconductores y los índices. Las ventanas son correctas (12:50-13:00). Ojo: C1 normaliza con la
+    volatilidad esperada del minuto en un día normal, y a las 12:59 esa es la de mediodía; en medias sesiones infla
+    el valor. Sin cambios.
 
 **Prevención:** desactivar el inicio rápido en los dos equipos (`powercfg /h off` como administrador) y expulsar siempre
 el disco antes de cambiarlo de equipo. En LAWNMOWER el inicio rápido ya está deshabilitado por directiva; queda DESPACHOB.
