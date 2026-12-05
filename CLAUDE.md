@@ -9336,9 +9336,10 @@ dedup por fecha, el cierre del día no lo leyó nadie. Decisión del usuario: un
   (`flow_state_lib.build_context()` toma la última fila de cada ticker como «hoy»): el 2 y el 3-dic, recuperados el 4,
   salieron con 98 y 82 de 230 filas calculadas con datos del día 4. Ahora `build_context(as_of=)` /
   `load_flow_history(as_of=)` recortan a la fecha y `build_user_message()` pasa la del informe (en un día normal no
-  cambia nada). Los informes del 2 y 3-dic se rehicieron el 2026-12-05 con gpt-6.2-sol (los originales, en
-  `research/sol_model_compare_v1/superseded_market_analysis_llm_2026-12-02_03.jsonl`). El del 4-dic no se rehízo: su
-  memoria son los originales del 2 y el 3 (p. ej. managed care EARLY, que con datos correctos es WATCH).
+  cambia nada). Los informes del 2, 3 y 4-dic se rehicieron el 2026-12-05 con gpt-6.2-sol, en orden (cada uno con el
+  anterior ya rehecho como memoria). Los originales están en
+  `research/sol_model_compare_v1/superseded_market_analysis_llm_2026-12-02_04.jsonl`. Cambios de fondo: managed care
+  pasa de EARLY a WATCH, y la hipótesis de distribución en cripto (abierta en el 3-dic original) ya no existe.
 - **Tamaño de `portfolio_daily_snapshot.jsonl` (2026-11-11):** llegó a 59 MB (GitHub avisa a partir de 50 y rechaza
   a partir de 100). El 75% de cada fila reciente era el bloque `insider` completo, ya guardado en sus propios
   ficheros y que ningún lector usaba desde la captura. Las capturas guardan ahora solo
