@@ -12,7 +12,7 @@ tanto la prosa como un bloque JSON estructurado para poder comprobar más
 adelante si los TRIGGER/INVALIDATION de cada señal se cumplieron.
 
 Decisiones de diseño (confirmadas con el usuario 2026-09-14):
-  - Modelo: openai/gpt-5.6-sol vía OpenRouter (reutiliza OPENROUTER_API_KEY
+  - Modelo: openai/gpt-6.2-sol vía OpenRouter (gpt-5.6-sol hasta 2026-12-04) (reutiliza OPENROUTER_API_KEY
     ya existente — sin credencial nueva), reasoning_effort="high"
     ("alto" tal como lo usaba el usuario en ChatGPT).
   - Cadencia: 1x/día, en el run de la tarde (una vez que el snapshot del
@@ -98,7 +98,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from paper_trading import call_model, compute_cost  # reuso, ver docstring
 import flow_state_lib as fsl  # disciplina de promoción Flow — ver docstring del módulo y sección CLAUDE.md "Sol — disciplina de promoción EARLY/CONFIRMED"
 
-MODEL = "openai/gpt-5.6-sol"
+MODEL = "openai/gpt-6.2-sol"  # desde 2026-12-05 (antes openai/gpt-5.6-sol); ver research/sol_model_compare_v1
 REASONING_EFFORT = "high"
 MAX_TOKENS = 24000  # persona larga + reasoning_effort=high consumen mucho antes de
 # llegar a la prosa visible -- verificado en vivo 2026-09-13: con 8000 se

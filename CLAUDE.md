@@ -7547,6 +7547,10 @@ penalizar `quality_score`), se puede reconsiderar — mismo camino que siguió
 | xiaomi/mimo-v2.5-pro | 0.435 | 0.87 | Shadow / fallback (desde 2026-06-20) |
 | anthropic/claude-haiku-4.5 | 1.00 | 5.00 | Retirado como shadow |
 | anthropic/claude-sonnet-4.6 | 3.00 | 15.00 | Shadow ocasional |
+| openai/gpt-6.2-sol | 2.50* | 10.00 | Sol (análisis diario) desde 2026-12-05 |
+| openai/gpt-5.6-sol | 6.25* | 30.00 | Sol hasta 2026-12-04 |
+
+*Entrada cobrada a la tarifa de escritura de caché (medido con `usage.cost`; nominales 2 y 5).
 
 **ACTIVE_MODEL** se configura en GitHub Variables (`vars.ACTIVE_MODEL`). El fallback se aplica automáticamente si el modelo activo falla.
 
@@ -7656,7 +7660,8 @@ el system prompt exacto que usaba ("Sol", modelo `openai/gpt-5.6-sol`,
 `wiki/PROMPT_MARKET_ANALYST_SOL.md`.
 
 **Decisiones confirmadas con el usuario antes de construir:**
-- Modelo vía OpenRouter (`openai/gpt-5.6-sol`) — reutiliza
+- Modelo vía OpenRouter (`openai/gpt-5.6-sol`; **cambiado a `openai/gpt-6.2-sol` el 2026-12-05**, ~0,13 $/informe
+  frente a ~0,46 $, ver «Comparación de modelos para Sol») — reutiliza
   `OPENROUTER_API_KEY` ya existente, sin credencial nueva. Confirmado que
   "Sol" es un modelo real (no un GPT personalizado del usuario) consultando
   el listado público de modelos de OpenRouter — `reasoning_effort` soporta

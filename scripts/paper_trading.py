@@ -73,7 +73,11 @@ MODEL_PRICING: dict[str, tuple[float, float]] = {
     "x-ai/grok-4.3":               (1.25,  2.50),
     "x-ai/grok-4.2":               (0.0,   0.0),
     "xiaomi/mimo-v2.5-pro":        (0.435, 0.87),
-    "openai/gpt-5.6-sol":          (2.00,  10.00),
+    # Sol. Precios reales de OpenRouter medidos con usage.cost (2026-12-05,
+    # research/sol_model_compare_v1): la entrada se cobra a la tarifa de
+    # escritura de caché, no a la nominal (gpt-6.2-sol 2/10, gpt-5.6-sol 5/30).
+    "openai/gpt-6.2-sol":          (2.50,  10.00),
+    "openai/gpt-5.6-sol":          (6.25,  30.00),  # antes (2, 10): registraba ~1/3 del coste real
 }
 
 PORTFOLIOS: dict[str, dict] = {
