@@ -111,8 +111,8 @@ Total ROT. TEMPRANA emitidas: **149** (ambos modos)
 - Convergieron a COMPRA/ACUMULAR: **61** (41%)
 - Lead time (semanas): media=19.0  mediana=21  IQR=[7, 39]
 - Convergencia por señal:
-  - ACUMULAR: 34
-  - COMPRA: 27
+  - ACUMULAR: 35
+  - COMPRA: 26
 
 **Alpha 13w desde ROT. TEMPRANA:** +2.5%  | n=93
 **Alpha 13w desde señal convencional (convergencia):** +1.4%  | n=42
@@ -149,9 +149,9 @@ Transiciones a Risk-OFF/Capitulacion detectadas: **14**
 
 ## Sección 6 — Modo A vs Modo B (2023-04-18 en adelante)
 
-- COMPRA: Modo A α13w=+1.2%  Modo B α13w=-3.7%  nA=232  nB=173
-- ACUMULAR: Modo A α13w=-1.2%  Modo B α13w=-2.0%  nA=361  nB=347
-- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2497  nB=2569
+- COMPRA: Modo A α13w=+1.2%  Modo B α13w=-3.7%  nA=229  nB=170
+- ACUMULAR: Modo A α13w=-1.2%  Modo B α13w=-2.0%  nA=364  nB=350
+- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2483  nB=2555
 
 ---
 
