@@ -7113,6 +7113,18 @@ que leer el fichero entero.
   - comprueba 235 634 alertas y 97 089 episodios (los del 21-nov) y sin discrepancias;
   - avisa por Telegram y se deshabilita sola; tras 2 fallos se rinde.
   - Estado: `results/cat_v1/rebuild_after_pilot_state.json`; registro: `rebuild_after_pilot.log`.
+- **Reconstrucción de cat-v1 terminada y verificada (2026-12-05):**
+  - Resultado: 629 entidades, 235 634 alertas y 97 089 episodios, iguales a los del 21-nov; 145 377 valores
+    recalculados sin discrepancias; capas 1-2 sin cambios según las huellas. Tarea `MicroCV1Rebuild` deshabilitada.
+  - **Primer intento atascado:**
+    - 56 entidades fallaron por memoria al agotarse la memoria virtual de Windows, con RAM libre;
+    - 4 trabajadores murieron y `multiprocessing.Pool` se quedó esperando para siempre (2,5 h colgado).
+  - **Cambios en `cv1_build.py`:**
+    - `ProcessPoolExecutor`: si muere un trabajador, el proceso falla en vez de colgarse;
+    - la espera de memoria mira también la memoria virtual (`free_commit_mb`);
+    - la fase 1 sale con código ≠ 0 si alguna entidad falla;
+    - la fase 2 solo cuenta como error las entidades sin ninguna ejecución correcta.
+  - La tarea usa 2 trabajadores en vez de 3. El segundo intento tardó 21 min en total.
 
 **Prevención:** desactivar el inicio rápido en los dos equipos (`powercfg /h off` como administrador) y expulsar siempre
 el disco antes de cambiarlo de equipo. En LAWNMOWER el inicio rápido ya está deshabilitado por directiva; queda DESPACHOB.

@@ -24,7 +24,8 @@ import sys
 import time
 import traceback
 import warnings
-from multiprocessing import Pool
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 import numpy as np
@@ -45,6 +46,28 @@ MIN_FREE_MB = int(os.environ.get("MICRO_CV1_MIN_FREE_MB", "1800"))
 LOW_COV = 0.5
 GAP_LIKE = ("C5_gap", "PRE_ret")                     # comparan con el cierre anterior: artefacto con evento corporativo
 _G = {}
+
+
+def free_commit_mb() -> float:
+    """Memoria virtual (commit) disponible en Windows. El 5-dic fallaron 56 entidades por MemoryError con más de
+    1,8 GB de RAM libre: lo que se agotó fue el commit, que psutil.virtual_memory no mide."""
+    if os.name != "nt":
+        return 1e9
+    try:
+        import ctypes
+
+        class MS(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        m = MS()
+        m.dwLength = ctypes.sizeof(MS)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return m.ullAvailPageFile / 2**20
+    except Exception:  # noqa: BLE001
+        return 1e9
 
 
 def _init():
@@ -102,7 +125,7 @@ def persistence(flag: np.ndarray, elig: np.ndarray) -> np.ndarray:
 
 def entity_job(args) -> dict:
     ent, g, member_iv = args
-    while EC.free_mb() < MIN_FREE_MB:
+    while EC.free_mb() < MIN_FREE_MB or free_commit_mb() < MIN_FREE_MB:
         time.sleep(20)
     t0 = time.time()
     try:
@@ -218,14 +241,28 @@ def phase1(workers: int, limit=None, entities=None):
     log = OUT / "build_phase1_log.jsonl"
     OUT.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    with Pool(workers, initializer=_init) as pool, log.open("a", encoding="utf-8") as lf:
-        for k, r in enumerate(pool.imap_unordered(entity_job, jobs), 1):
-            lf.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
-            lf.flush()
-            msg = r.get("error") or f"{r['alerts']} alertas, {r['values_match']}/{r['values_checked']} coinciden, " \
-                                    f"{r['n_disagree']} discrepancias, {r['seconds']} s"
-            if k % 10 == 0 or r.get("error") or r.get("n_disagree"):
-                print(f"{k}/{len(jobs)} {r['entity']}: {msg} · {round(time.time() - t0)} s", flush=True)
+    # ProcessPoolExecutor y no multiprocessing.Pool: si un trabajador muere a mitad de una entidad, Pool se queda
+    # esperando su resultado para siempre (5-dic: 4 entidades perdidas, colgado 2,5 h); aquí salta BrokenProcessPool.
+    n_err = 0
+    with ProcessPoolExecutor(workers, initializer=_init) as pool, log.open("a", encoding="utf-8") as lf:
+        futs = [pool.submit(entity_job, j) for j in jobs]
+        try:
+            for k, fut in enumerate(as_completed(futs), 1):
+                r = fut.result()
+                lf.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+                lf.flush()
+                n_err += bool(r.get("error"))
+                msg = r.get("error") or f"{r['alerts']} alertas, {r['values_match']}/{r['values_checked']} " \
+                                        f"coinciden, {r['n_disagree']} discrepancias, {r['seconds']} s"
+                if k % 10 == 0 or r.get("error") or r.get("n_disagree"):
+                    print(f"{k}/{len(jobs)} {r['entity']}: {msg} · {round(time.time() - t0)} s", flush=True)
+        except BrokenProcessPool as e:
+            print(f"un trabajador murió ({e}); las entidades sin terminar quedan pendientes para la próxima pasada",
+                  flush=True)
+            sys.exit(3)
+    if n_err:
+        print(f"{n_err} entidades con error; quedan pendientes para la próxima pasada", flush=True)
+        sys.exit(4)
 
 
 def phase2():
@@ -354,10 +391,13 @@ def phase2():
                               keys=("pass",), version="cat-v1")
     lg = [json.loads(l) for l in (OUT / "build_phase1_log.jsonl").read_text(encoding="utf-8").splitlines()]
     ok = [r for r in lg if "error" not in r]
+    ok_ents = {r["entity"] for r in ok}
+    # un error que se resolvió en una pasada posterior no cuenta (el registro es acumulativo)
+    errors = [r for r in lg if "error" in r and r["entity"] not in ok_ents]
     man = {"catalog_version": V.CATALOG_VERSION, "detector_version": V.DETECTOR_VERSION,
            "params_sha256": V.PARAMS_SHA256, "code_version": config.code_version(),
            "generated_utc": pd.Timestamp.now("UTC").isoformat(), "period": ["2016-01-04", A.E2_LAST],
-           "entities": len({r["entity"] for r in ok}), "errors": [r for r in lg if "error" in r],
+           "entities": len({r["entity"] for r in ok}), "errors": errors,
            "alerts": int(len(al)), "episodes": int(len(eps)), "eligible_valor_days": n_fd,
            "valor_days_with_alert": int(al.groupby(["entity", "day"]).ngroups) if len(al) else 0,
            "consistency": {"values_checked": sum(r["values_checked"] for r in ok),

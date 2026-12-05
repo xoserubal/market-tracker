@@ -182,7 +182,7 @@ def tick(force_ignore_pilot=False):
     try:
         with heavy_lock.HeavyJob("cv1_rebuild_after_pilot"):
             steps = [(["cv1_integrity.py", "snapshot", "--tag", "pre_rebuild"], "huella antes"),
-                     (["cv1_build.py", "--phase", "1", "--workers", "3"], "cv1_build fase 1"),
+                     (["cv1_build.py", "--phase", "1", "--workers", "2"], "cv1_build fase 1"),
                      (["cv1_build.py", "--phase", "2"], "cv1_build fase 2"),
                      (["cv1_integrity.py", "snapshot", "--tag", "post_rebuild"], "huella después")]
             for args, label in steps:
