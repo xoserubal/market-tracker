@@ -127,9 +127,32 @@ def test_atr_percentile_basic():
 
 # ── 4. Casos reales de la auditoría (2026-10-01) ─────────────────────────
 
+_CTX_AS_OF: dict[str, dict] = {}
+
+
 def eval_as_of(ctx, ticker, as_of_date):
-    truncated = {tk: [r for r in rows if r["date"] <= as_of_date] for tk, rows in ctx["history"].items()}
-    return fsl.evaluate_ticker(ticker, {**ctx, "history": truncated})
+    # build_context(as_of=) recorta también el benchmark ^GSPC, que antes salía
+    # de la última captura aunque el historial estuviera recortado.
+    if as_of_date not in _CTX_AS_OF:
+        _CTX_AS_OF[as_of_date] = fsl.build_context(as_of=as_of_date)
+    return fsl.evaluate_ticker(ticker, _CTX_AS_OF[as_of_date])
+
+
+def test_build_context_as_of():
+    full = fsl.build_context()
+    dates = sorted({r["date"] for rows in full["history"].values() for r in rows})
+    cut = dates[-2]
+    ctx = fsl.build_context(as_of=cut)
+    later = [tk for tk, rows in ctx["history"].items() if any(r["date"] > cut for r in rows)]
+    check("as_of no deja filas posteriores a la fecha", not later, f"{later[:5]}")
+    last = max(r["date"] for rows in ctx["history"].values() for r in rows)
+    check("as_of conserva la fecha de corte", last == cut, f"{last} != {cut}")
+    gspc = [r for r in full["history"].get("^GSPC", []) if r["date"] <= cut]
+    if gspc:
+        check("benchmark ^GSPC sale de la fecha de corte", ctx["benchmark_m1"] == gspc[-1].get("m1"),
+              f"{ctx['benchmark_m1']} != {gspc[-1].get('m1')}")
+    check("sin as_of, el historial llega a la última captura",
+          max(r["date"] for rows in full["history"].values() for r in rows) == dates[-1])
 
 
 def test_real_audit_cases():

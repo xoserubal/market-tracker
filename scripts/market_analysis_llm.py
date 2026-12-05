@@ -662,7 +662,9 @@ def build_user_message(today: str) -> tuple[str, str | None]:
     if digest:
         msg += "\n" + digest
     msg += "\n## MACRO / CICLO\n" + build_macro_table(today, prev)
-    flow_ctx = fsl.build_context(ROOT)
+    # Corte en la fecha del informe: en una recuperación (--date) el historial ya
+    # tiene días posteriores, y la columna Mecánico los usaría (fallo de 2026-12-04).
+    flow_ctx = fsl.build_context(ROOT, as_of=today)
     msg += "\n## MERCADOS (Market Tracker)\n" + build_equities_table(today, prev, flow_ctx)
     msg += "\n## PORTFOLIO TRACKER\n" + build_portfolio_table(today, prev, flow_ctx)
     return msg, prev

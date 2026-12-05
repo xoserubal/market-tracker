@@ -194,18 +194,25 @@ def compute_theme_breadth(
 _FLOW_FIELDS = ("date", "flowScore", "rsi", "konc_alignment", "macdHist", "macdHistDelta1", "atrPct", "price", "m1")
 
 
-def load_flow_history(root: Path = ROOT) -> dict[str, list[dict]]:
+def load_flow_history(root: Path = ROOT, as_of: str | None = None) -> dict[str, list[dict]]:
     """ticker -> filas (date, flowScore, rsi, konc_alignment, macdHist,
     macdHistDelta1, atrPct, price, m1), ordenadas ascendente por fecha,
     fusionando portfolio_daily_snapshot.jsonl y
     market_equities_daily_snapshot.jsonl (un ticker normalmente solo vive
-    en uno de los dos, pero se fusiona por si acaso)."""
+    en uno de los dos, pero se fusiona por si acaso).
+
+    `as_of` (AAAA-MM-DD): descarta las filas con fecha de captura posterior.
+    Imprescindible al evaluar un día pasado: evaluate_ticker() toma la última
+    fila de cada ticker como "hoy" (fallo de 2026-12-04: Sol recuperó el 2 y el
+    3 de diciembre con la columna Mecánico calculada con datos del día 4)."""
     by_ticker: dict[str, dict[str, dict]] = defaultdict(dict)  # ticker -> date -> row
     for path in (root / "docs" / "data" / "portfolio_daily_snapshot.jsonl",
                  root / "docs" / "data" / "market_equities_daily_snapshot.jsonl"):
         for r in _load_jsonl(path):
             tk, dt = r.get("ticker"), r.get("date")
             if not tk or not dt:
+                continue
+            if as_of is not None and dt > as_of:
                 continue
             row = {k: r.get(k) for k in _FLOW_FIELDS}
             by_ticker[tk][dt] = row  # última fuente gana si hay colisión real
@@ -446,14 +453,17 @@ def evaluate_reversion(today: dict, rows_asc: list[dict]) -> dict:
 
 # ── API de alto nivel ────────────────────────────────────────────────────
 
-def build_context(root: Path = ROOT) -> dict:
+def build_context(root: Path = ROOT, as_of: str | None = None) -> dict:
     """Precalcula lo que se reutiliza entre tickers: cestas, historial de
     Flow completo, y el m1 de ^GSPC de la fecha más reciente (benchmark de
     fuerza relativa — simplificación: no hay mapeo ticker→benchmark
-    sectorial en el proyecto, se usa el índice general)."""
+    sectorial en el proyecto, se usa el índice general).
+
+    `as_of`: fecha de corte (ver load_flow_history). Sin ella se usa la
+    última captura disponible, que solo es correcto para el día de hoy."""
     membership = load_basket_membership(root)
     basket_to_tickers = _basket_to_tickers(membership)
-    history = load_flow_history(root)
+    history = load_flow_history(root, as_of=as_of)
     benchmark_m1 = None
     gspc_rows = history.get("^GSPC")
     if gspc_rows:
