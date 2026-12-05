@@ -386,6 +386,17 @@ jobs:
         working-directory: ${{ github.workspace }}
         continue-on-error: true
 
+      # Aviso de valores que dejan de cotizar (2026-12-05): tickers de portfolio.json y
+      # universe.json sin datos, con el historial borrado o parados en Yahoo; y precios
+      # clavados (posible opa en efectivo). Solo avisa, no quita nada.
+      - name: Run pipeline - Step 9g2d Delisting watch
+        run: python scripts/delisting_watch.py
+        working-directory: ${{ github.workspace }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
       # Registro semanal prospectivo de giros sectoriales (2026-11-28,
       # wiki/PREREGISTRO_GIRO_SECTORES_REZAGADOS_V2.md §10). Corre todos los dias pero solo
       # actua cuando hay una semana bursatil completa sin registrar (normalmente el run

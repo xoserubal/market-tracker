@@ -7580,6 +7580,28 @@ penalizar `quality_score`), se puede reconsiderar — mismo camino que siguió
 
 ---
 
+## Aviso de valores que dejan de cotizar (implementado 2026-12-05)
+
+Motivo: VAL dejó de cotizar el 1-dic y siguió en `portfolio.json` y en el universo del motor hasta que lo vio el
+piloto E3. `scripts/delisting_watch.py` (Step 9g2d, `continue-on-error`) revisa cada día con Yahoo los tickers de
+`portfolio.json` y `docs/data/universe.json` (169 el día de implantación).
+
+- **Cómo lo detecta:** al dar de baja un valor, Yahoo borra casi todo su historial y deja 1-2 filas, a veces con una
+  fecha reciente (AES salía con «4-dic»). Por eso se compara con los tickers de la misma bolsa (sufijo de Yahoo):
+  - `no_data`: nada en 2 meses;
+  - `sparse`: menos de la mitad de sesiones que la mediana de su bolsa;
+  - `stale`: 3 o más días hábiles por detrás de su bolsa;
+  - precursor `pinned`: 10 sesiones dentro de un 0,5 %, el precio clavado típico de una opa en efectivo (no en
+    índices, futuros ni cripto).
+- **Avisos:** Telegram una vez por ticker y estado (`docs/data/delisting_watch_state.json`), y otro cuando vuelve a
+  cotizar. Resumen en `docs/data/delisting_watch.json`. No quita nada: retirar un ticker es manual.
+- **Pruebas:** `scripts/test_delisting_watch.py` (11, sin red). Con datos reales detecta AES, TECH y VAL como `sparse`.
+- **Primera pasada (5-dic):** EQR (cambió a VMRK en agosto) y ASCU.TO (sin cotizar desde el 25-jun), ambos solo en
+  `universe.json`. Resuelto el mismo día:
+  - EQR pasa a VMRK (Vivmark Residential, mismo emisor) con la misma clasificación;
+  - ASCU.TO sale de `universe.json` y de `individual_stocks.yaml`;
+  - `test_universe_integrity.py` los cuenta como retirados.
+
 ## Captura diaria de Market Tracker — macro + universo amplio (implementado 2026-09-13)
 
 Origen: el usuario pega periódicamente el "Exportar TODO a LLM" de
@@ -9004,6 +9026,15 @@ Con la estricta sola (39) dejar correr empeora todo: el stop a ~1,8% salta en 28
 
 **Cartera `SCREENER_SHADOW` (implementada 2026-10-09, preregistro firmado en `wiki/PREREGISTRO_SCREENER_SHADOW_V0.md`):** una sola cartera sombra, mecánica, que registra los eventos de los 5 filtros del Screener (campo `filter` en cada posición; el dashboard `docs/index.html` la muestra con una pestaña por filtro — `SCREENER_FILTER_LABELS`/`setScreenerShadowFilter`). `scripts/screener_shadow_portfolio.py` (Step 9g1b, `continue-on-error`, `--apply`): eventos de `screener_signal_log.jsonl` con fecha de captura >= 2026-10-10 (cooldown 10 días por filtro+ticker); entrada al cierre de la sesión siguiente a la barra de la señal (indexado por `asOf`, no por fecha de captura); salida con ATR de entrada congelado: hard stop 1.5×ATR, trailing 2×ATR (se activa con máx(+5%, 1.5×ATR%)), time stop 14 días naturales, evaluado sobre cierres; tamaño 5% provisional. Idempotente (recalcula todo desde log+snapshot). Sin Telegram (`SILENT_PORTFOLIOS` en `notify_telegram.py`). Motivo de ATR en vez de % fijos: mediana ATR% del universo 4%; un stop del 2% lo habría tocado el 70% de los eventos antes de 14 días. El contraste estadístico sigue siendo el retorno a 14 días SIN stops de `screener_signal_report.js`; la cartera solo muestra qué haría esta regla de salida. Sin eventos aún (el primero llegará con las capturas del 2026-10-10). Probado retroactivamente (eventos desde 2026-08-26): 253 eventos → 76 hard stop, 57 time stop, 4 trailing, 80 abiertos, 36 pendientes.
 
+**Enmienda 1 de `SCREENER_SHADOW` (2026-12-05), sin mirar al futuro en la entrada:**
+- La barra de entrada debe ser posterior a la de la señal **y** a la fecha de captura. Con `asOf` atrasado, 17
+  entradas caían antes de la captura y 48 el mismo día (no ejecutables: el pipeline captura tras el cierre).
+- El mismo cambio se aplicó a `screener_signal_report.js` (`makeExecTools`, `horizons_executable`).
+- `screener_shadow_portfolio.py --rebuild --apply` recalcula también las cerradas: 365 cerradas y 253 abiertas. De
+  paso usa el cierre real de las barras anteriores al 10-nov.
+- Efecto: menos de 0,25 puntos por filtro en la cartera, y el exceso del informe mejora un poco. Detalle en el
+  preregistro.
+
 **Carteras `MACD_COMBO_CD` / `MACD_COMBO_SD` (implementadas 2026-10-22, preregistro en `wiki/PREREGISTRO_MACD_COMBO_V0.md`):** entran cuando un valor es candidato a la vez de `hist_cross_confirmed` y `line_near_zero_up`; salen al primer cierre con `macdHist <= 0` (ejecución al cierre siguiente; sin stops ni límite de días). CD = con cooldown de 10 días, SD = sin cooldown. `scripts/macd_combo_portfolio.py` (Step 9g1d, `continue-on-error`, sin Telegram) escribe las carteras en `ai_picks.json`, el seguimiento por barra en `docs/data/macd_combo_tracking.jsonl` (todos los escalares del snapshot + PCS) y alimenta `docs/data/pcs_daily_log.jsonl` desde `ai_candidates.json` (`--backfill-pcs` reconstruye desde git, solo en local). Eventos anteriores a 2026-10-23 = `backfill_exploratory`. El informe del Screener (`screener_signal_report.js`) sigue la combinación como filtro virtual `hist_cross_confirmed+line_near_zero_up` (`COMBOS`).
 
 **Combo MACD sobre S&P 500 + Nasdaq 100 — sin ventaja (2026-11-10, `research/macd_combo_sp500_ndx_v1/`).** Preregistrado
@@ -9432,9 +9463,9 @@ amplitud correlaciona 0,79 con la propia aceleración del ETF: repite lo que ya 
   - A y A con una sesión de retraso tampoco superan +0,26.
 - **Reproducibilidad, comprobada antes del contraste.** La regla de producción reproduce el registro: 187 de 187 y
   352 de 352. Koncorde coincide 300 de 300. Las diferencias venían del retraso del dato en vivo antes del 10-nov.
-- **Hallazgo sin corregir:** 17 de las 255 posiciones de `SCREENER_SHADOW` entran con un cierre anterior a la
-  captura de la señal (precio ya pasado) y 46 el mismo día. Su historial previo al 10-nov no es un registro operativo
-  fiable.
+- **Hallazgo:** 17 de las 255 posiciones de `SCREENER_SHADOW` entraban con un cierre anterior a la captura de la
+  señal (precio ya pasado) y 46 el mismo día. **Corregido el 2026-12-05** (enmienda 1 del preregistro; ver la sección
+  de `SCREENER_SHADOW`).
 - `research/*/_work/` pasa a `.gitignore`: los intermedios de U1 pesan hasta 178 MB.
 
 **Confluencia sectorial: régimen + Flujos & Rotación + flow change — NO SOPORTADO (2026-11-11,

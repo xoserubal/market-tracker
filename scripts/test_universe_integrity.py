@@ -150,7 +150,7 @@ PINNED = {
     "B": {"name": "Barrick Mining", "theme": "silver_gold_miners", "subtheme": "gold_miners"},
     "NRL.AX": {"name": "Northstone Resources", "region": "Australia"},
 }
-RETIRED = {"GOLD", "ASMI", "YAN.AX", "MRR.XA", "VAL"}   # VAL: deja de cotizar (2026-12-05)
+RETIRED = {"GOLD", "ASMI", "YAN.AX", "MRR.XA", "VAL", "ASCU.TO", "EQR"}   # 2026-12-05: VAL y ASCU.TO dejan de cotizar; EQR -> VMRK
 
 
 def t3_real_universe():
@@ -162,7 +162,7 @@ def t3_real_universe():
         (dups.append(r["ticker"]) if r["ticker"] in recs else None)
         recs[r["ticker"]] = r
     check("T3 universe sin tickers duplicados", not dups, str(dups))
-    check("T3 símbolos retirados ausentes (GOLD/ASMI/YAN.AX/MRR.XA/VAL)", not (RETIRED & set(recs)), str(RETIRED & set(recs)))
+    check("T3 símbolos retirados ausentes (GOLD/ASMI/YAN.AX/MRR.XA/VAL/ASCU.TO/EQR)", not (RETIRED & set(recs)), str(RETIRED & set(recs)))
     ycfg = yaml.safe_load((ROOT / "backtest" / "config" / "individual_stocks.yaml").read_text(encoding="utf-8"))
     ytk = [s["ticker"] for st in (ycfg.get("clusters") or {}).values() for s in (st or [])]
     check("T3 YAML sin duplicados", len(ytk) == len(set(ytk)), str([t for t in set(ytk) if ytk.count(t) > 1]))

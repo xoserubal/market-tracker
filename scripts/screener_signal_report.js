@@ -117,7 +117,10 @@ function makeExecTools(snap) {
   const entryOf = (tk, date) => {
     const sigBar = barOf[tk + '|' + date]; const a = barSeries[tk];
     if (!sigBar || !a) return null;
-    return a.find(x => x.bar > sigBar) || null;                    // primera barra POSTERIOR a la de la señal
+    // primera barra posterior a la de la señal Y a la fecha de captura (2026-12-05: con asOf atrasado, «la barra
+    // siguiente a la señal» podía ser anterior o igual al día en que se capturó; mismo cambio en SCREENER_SHADOW)
+    const firstOk = sigBar > date ? sigBar : date;
+    return a.find(x => x.bar > firstOk) || null;
   };
   const fwdExec = (tk, date, h) => {
     const e = entryOf(tk, date); if (!e) return null;

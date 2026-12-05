@@ -28,6 +28,7 @@ Uso:
     py -3 scripts/screener_shadow_portfolio.py             # dry-run
     py -3 scripts/screener_shadow_portfolio.py --apply     # escribe ai_picks.json
     py -3 scripts/screener_shadow_portfolio.py --report    # resumen por filtro
+    py -3 scripts/screener_shadow_portfolio.py --rebuild --apply   # recalcula también el historial de cerradas
 """
 from __future__ import annotations
 
@@ -120,7 +121,11 @@ def simulate(ev: dict, bars: dict, bar_of: dict) -> dict | None:
     series = bars.get(tk)
     if not sig_bar or not series:
         return None
-    entry_i = next((i for i, x in enumerate(series) if x[0] > sig_bar), None)
+    # Enmienda 1 (2026-12-05): la barra de entrada debe ser posterior a la de la señal Y a la fecha de captura. Con
+    # `asOf` atrasado respecto a la captura, «la sesión siguiente a la barra» podía ser anterior o igual al día en que
+    # se capturó la señal (17 entradas antes de conocerla, 48 al cierre del mismo día de la captura).
+    first_ok = max(sig_bar, ev["date"])
+    entry_i = next((i for i, x in enumerate(series) if x[0] > first_ok), None)
     if entry_i is None:
         return None                      # la barra de entrada aún no existe
     e_bar, e_price, e_atr = series[entry_i]
@@ -178,7 +183,7 @@ def _position_record(ev: dict, s: dict) -> dict:
     }
 
 
-def run(apply: bool, report: bool) -> int:
+def run(apply: bool, report: bool, rebuild: bool = False) -> int:
     if not SNAPSHOT.exists() or not LOG.exists():
         print("Falta portfolio_daily_snapshot.jsonl o screener_signal_log.jsonl — nada que hacer.")
         return 1
@@ -187,6 +192,8 @@ def run(apply: bool, report: bool) -> int:
     picks = json.loads(PICKS_JSON.read_text(encoding="utf-8")) if PICKS_JSON.exists() else {}
     ptf = picks.setdefault("portfolios", {}).setdefault(NAME, {"positions": [], "history": []})
     hist_ids = {h.get("event_id") for h in ptf.get("history", []) if h.get("event") == "close"}
+    if rebuild:   # recalcula también las cerradas (enmienda 1, 2026-12-05); el estado es determinista
+        hist_ids = set()
 
     positions, new_closes, pending, skipped = [], [], 0, 0
     for ev in events:
@@ -212,7 +219,7 @@ def run(apply: bool, report: bool) -> int:
         print(f"  CLOSE {c['ticker']:10s} [{c['filter']}] {c['ret_pct']:+.2f}% ({c['close_reason']})")
 
     if report:
-        allc = ptf.get("history", []) + new_closes
+        allc = new_closes if rebuild else ptf.get("history", []) + new_closes
         by = defaultdict(list)
         for h in allc:
             if h.get("event") == "close" and h.get("filter"):
@@ -227,7 +234,10 @@ def run(apply: bool, report: bool) -> int:
         print("Dry-run (sin --apply): no se ha escrito ai_picks.json.")
         return 0
     ptf["positions"] = positions
-    ptf.setdefault("history", []).extend(new_closes)
+    if rebuild:
+        ptf["history"] = sorted(new_closes, key=lambda h: (h["close_date"], h["event_id"]))
+    else:
+        ptf.setdefault("history", []).extend(new_closes)
     PICKS_JSON.write_text(json.dumps(picks, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[{NAME}] ai_picks.json actualizado.")
     return 0
@@ -236,4 +246,4 @@ def run(apply: bool, report: bool) -> int:
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    sys.exit(run(apply="--apply" in sys.argv, report="--report" in sys.argv))
+    sys.exit(run(apply="--apply" in sys.argv, report="--report" in sys.argv, rebuild="--rebuild" in sys.argv))

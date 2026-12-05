@@ -58,3 +58,18 @@ Dashboard (`PTF_LABELS` en `docs/index.html`), Telegram (`_PORTFOLIO_LABELS` en 
   cartera NO entran en ese contraste: mezclan la calidad de la señal con la regla de salida.
 - **La cartera** muestra qué haría esa regla de salida concreta. Los precios por barra del snapshot permiten recalcular
   después cualquier otra regla de salida sobre las mismas entradas, sin relanzar nada.
+
+## Enmienda 1 (2026-12-05): la entrada no puede ser anterior a la captura de la señal
+
+- **Problema:** la regla del §2 («entrada al cierre de la sesión siguiente a la barra de la señal») se indexaba por
+  `asOf`, que a veces va 1-2 sesiones por detrás de la fecha de captura. Así, la «sesión siguiente a la barra» podía
+  ser anterior a la captura (17 entradas, encontrado el 2026-11-11) o el mismo día (48). El pipeline captura después
+  del cierre de EE. UU., así que ninguna de las dos se podía ejecutar.
+- **Cambio:** la barra de entrada debe ser posterior a la barra de la señal **y** a la fecha de captura. Mismo cambio
+  en la medición del informe (`screener_signal_report.js`, `horizons_executable`), para que sigan midiendo igual.
+- **Historial rehecho** (`screener_shadow_portfolio.py --rebuild --apply`): 365 cerradas y 253 abiertas, sin cambio de
+  recuento. De paso, las cerradas antes del 10-nov se recalculan con el cierre real de cada barra; antes usaban
+  capturas tomadas con la sesión abierta (34 con otro precio y 2 con otra fecha de salida).
+- **Efecto:** la media por filtro de la cartera se mueve menos de 0,25 puntos. En el informe, el exceso ejecutable
+  mejora ligeramente en la mayoría de filtros: entrar un día antes no favorecía al resultado. Sin cambios de
+  conclusión: todo sigue siendo descriptivo y con muestra corta.
