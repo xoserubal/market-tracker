@@ -326,7 +326,8 @@ Gestionados en `docs/data/reminders.json`. El workflow los comprueba cada día y
 | 2026-11-17 | rfl_toggle_sin_filtro_revision | Revisar la tasa de uso del toggle «Sin filtro» de Top 3 Flow In/Out de RFL (`state_ux_instrumentation.json`) tras ~9 semanas — ✅ revisado 2026-11-18: 0 clics en 10 semanas, se mantiene por decisión del usuario |
 | 2026-11-22 | e3_guard_lawnmower | Instalar el vigilante del piloto E3 en LAWNMOWER antes del 24-nov 03:40 (comprobar antes el disco) |
 | 2027-01-15 | p1_segunda_lectura | Segunda lectura de P1A/P1C con otros 40 cierres: `p1_trade_level_analysis.py` y `p1a_shadow_books.py`, sin tocar parámetros |
-| 2026-12-08 | sol_evaluacion_retroactiva_v2 | Repetir `research/llm_signal_eval_v1/eval.py` con más semanas y medir NEW/STRENGTHENED por separado |
+| 2026-12-08 | sol_evaluacion_retroactiva_v2 | Repetir `research/llm_signal_eval_v1/eval.py` con más semanas y medir NEW/STRENGTHENED por separado — ✅ hecho 2026-12-09 (ver «Segunda lectura» en la sección de Sol) |
+| 2027-01-27 | sol_evaluacion_retroactiva_v3 | Tercera lectura de `eval.py` + `eval_v2.py`: gpt-6.2-sol aparte, STRENGTHENED alcista deduplicado, tercer tramo de mercado |
 
 Para añadir un recordatorio: editar `docs/data/reminders.json` directamente (sin tocar código).
 
@@ -8870,6 +8871,23 @@ por dirección de la etiqueta al medir. Repetir
 NEW/STRENGTHENED.
 **Python:** `py -3` (3.13) estaba sin paquetes; se instaló `backtest/requirements.txt` (pandas 3.1.0,
 yfinance 1.7.0 — CI usa 3.11, así que ojo con diferencias de pandas). `py -3.12` sigue funcionando.
+
+
+**Segunda lectura (2026-12-09, `eval.py` + `eval_v2.py`; detalle en el README del estudio).**
+- **Fallo de medición corregido:** el calendario de precios incluía fines de semana (BTC-USD). «h sesiones»
+  eran h filas y los informes del viernes se descartaban. Ahora calendario = sesiones de EE.UU. Las cifras de
+  la primera lectura estaban afectadas; la conclusión, no.
+- 60 informes y 309 eventos independientes, en dos tramos: P1 hasta 27-oct (SPY +1,4 %; antes se dijo «mercado
+  en caída» por error) y P2 desde 28-oct (SPY −6,2 %, caída máx. −10,7 %).
+- **EARLY/CONFIRMED siguen sin batir a SPY** en los dos tramos (≈ 0 en P1, −1,2 a −1,5 a 3-10 sesiones en P2).
+- **Etiquetas bajistas + MATURE:** −2,97 a 10 sesiones (tD −4,6), pero casi todo de P1; en P2 se debilitan a −1,5
+  sin significación.
+- **`change_vs_prev`:** STRENGTHENED alcista rinde por debajo de SPY (−2,6 a 3 sesiones, tD −2,6, n=24); NEW
+  alcista ≈ 0.
+- **EARLY→CONFIRMED (n=16):** entrar en el CONFIRMED es peor que en el EARLY del mismo ticker (−4,1 pp a
+  10 sesiones, pareado).
+- **Decisión:** sin evidencia a favor → no se construyen la memoria de hipótesis ni los detectores de
+  divergencias. Lo único con algo de señal son las etiquetas de aviso (EXTENDED, DISTRIBUTION, MATURE).
 
 ---
 

@@ -22,6 +22,11 @@ alltk = sorted({t for e in events for t in e['tk']} | {'SPY'})
 px = yf.download(alltk, start='2026-09-01', auto_adjust=True, progress=False)['Close']
 if isinstance(px, pd.Series): px = px.to_frame()
 px = px.dropna(how='all')
+# Calendario = sesiones de EE.UU. (las de SPY). Antes el indice era la union de calendarios:
+# BTC-USD metia sabados/domingos y otros mercados sus dias, asi que "h sesiones" eran h filas
+# y los informes del viernes (entrada en sabado, SPY vacio) se descartaban. Corregido 2026-12-09.
+# Los demas valores se rellenan con su ultimo cierre (festivo propio = retorno 0 ese dia).
+px = px.ffill(limit=5).loc[px["SPY"].notna()]
 missing = [t for t in alltk if t not in px.columns or px[t].dropna().empty]
 print('sin precio:', missing)
 dates = list(px.index.strftime('%Y-%m-%d'))
