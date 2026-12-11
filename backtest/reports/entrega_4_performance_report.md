@@ -150,8 +150,8 @@ Transiciones a Risk-OFF/Capitulacion detectadas: **14**
 ## Sección 6 — Modo A vs Modo B (2023-04-18 en adelante)
 
 - COMPRA: Modo A α13w=+1.2%  Modo B α13w=-3.7%  nA=229  nB=170
-- ACUMULAR: Modo A α13w=-1.2%  Modo B α13w=-2.0%  nA=366  nB=352
-- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2486  nB=2558
+- ACUMULAR: Modo A α13w=-1.2%  Modo B α13w=-2.0%  nA=365  nB=351
+- VIGILAR: Modo A α13w=+0.3%  Modo B α13w=+0.6%  nA=2487  nB=2559
 
 ---
 
